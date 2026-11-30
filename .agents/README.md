@@ -12,6 +12,7 @@ Welcome to the `.agents` knowledge and capabilities center for the **Template AP
 | **Project Generation Skill** | [`skills/generate-project/SKILL.md`](./skills/generate-project/SKILL.md) | Skill for scaffolding a new domain solution based on the template, handling local development files, solution files, namespace substitutions, and solution orchestration. |
 | **Schema Mapper Skill** | [`skills/schema-mapper/SKILL.md`](./skills/schema-mapper/SKILL.md) | Skill defining the exact layer-by-layer translation rules and code templates for turning a JSON schema into Model, Contract, Handlers, API endpoints, and React components/BFF routes. |
 | **MonsterAdmin Compliance Skill** | [`skills/monsteradmin-compliance/SKILL.md`](./skills/monsteradmin-compliance/SKILL.md) | Skill for implementing and reviewing UI components in `Template.Frontend.React` to ensure visual and behavioral parity with MonsterAdmin templates. |
+| **Project Constitution** | [`../.specify/memory/constitution.md`](../.specify/memory/constitution.md) | Feature-development principles and review expectations for Spec Kit. |
 
 ---
 
@@ -30,3 +31,46 @@ Welcome to the `.agents` knowledge and capabilities center for the **Template AP
 
 ### 4. When asked to modify or review the React frontend:
 - Follow [`skills/monsteradmin-compliance/SKILL.md`](./skills/monsteradmin-compliance/SKILL.md).
+
+## Spec-driven feature development
+
+This repository uses [Spec Kit](https://github.com/github/spec-kit) for future
+features, not to retroactively specify the application. Review the project
+constitution and continue to apply the existing project skills. The setup uses
+Copilot skills and Python scripts; the generated `.specify/init-options.json`
+records the installed Spec Kit version and options. To install that version
+with uv when needed, use `uv tool install specify-cli==1.0.8`. Python 3.11+
+and uv are prerequisites; check the installation with `specify version` and
+`specify check`. Do not replace an existing shared installation without first
+checking its version.
+
+On Windows, start Copilot from a PowerShell session with UTF-8 mode enabled
+(`$env:PYTHONUTF8 = "1"`) so the Python template resolver can emit Unicode.
+For VS Code, ensure its process inherits that environment setting; an already
+running instance may need to be restarted. Ensure `python3` resolves to Python
+3.11+ on the machine. Restart Copilot or VS Code after setup if the new skills
+are not discovered.
+
+Invoke these skills in Copilot chat, reviewing each result before continuing:
+
+1. `/speckit-specify`: define the outcome, actors, scope, acceptance criteria,
+   edge cases, and relevant compatibility, security, and accessibility needs.
+2. `/speckit-clarify`: resolve important ambiguity and update the specification.
+3. `/speckit-plan`: select a design consistent with the constitution and the
+   existing architecture.
+4. `/speckit-checklist`: review requirements for completeness, clarity,
+   consistency, and testability. Custom checklist items are owned and marked
+   by reviewers, not used as implementation progress.
+5. `/speckit-tasks` and `/speckit-analyze`: break down work and review
+   traceability and consistency across the spec, plan, and tasks. Fix gaps in
+   their source artifacts before implementation.
+6. `/speckit-implement` and `/speckit-converge`: implement and verify against
+   the artifacts; address remaining tasks and repeat until converged.
+
+Keep the feature spec, plan, tasks, and relevant supporting artifacts under
+version control and update them when requirements change. The active feature
+is recorded in local `.specify/feature.json`; changing Git branches alone does
+not switch it. No Spec Kit Git extension or feature-branch convention is
+required by this setup. Record applicable validation commands, results, and
+any omissions in the existing pull request template; see the frontend README
+for its available checks. These are review checks, not automated CI gates.
