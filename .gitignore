@@ -77,3 +77,12 @@ node_modules/
 *.svclog
 *.sln.docstates
 .env
+bin/
+dist/
+build/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Spec Kit Python runtime cache
+.specify/scripts/python/__pycache__/
