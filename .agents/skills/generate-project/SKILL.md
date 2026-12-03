@@ -31,11 +31,11 @@ The skill requires:
 
 ## Target Solution Layout
 
-All backend and frontend project folders reside under the `src/` directory within the generated solution:
+Production backend and frontend project folders reside under `src/`. Backend test projects are siblings under the generated solution's root `tests/` directory:
 
 ```
 _output/{SolutionName}/
-├── {SolutionName}.sln                         # Solution file including the 8 .NET backend projects
+├── {SolutionName}.sln                         # Solution file including 8 production and 3 backend test projects
 ├── .vscode/                                   # VS Code launch and task configs
 │   ├── launch.json
 │   ├── tasks.json
@@ -46,6 +46,11 @@ _output/{SolutionName}/
 ├── .env_template
 ├── .gitignore
 ├── docker-compose.yml
+├── tests/
+│   ├── {SolutionName}.Api.Tests/
+│   ├── {SolutionName}.Application.Tests/
+│   ├── {SolutionName}.Security.Tests/
+│   └── coverage.runsettings
 └── src/
     ├── {SolutionName}.Api/
     ├── {SolutionName}.Application/
@@ -70,7 +75,7 @@ _output/{SolutionName}/
 - Derive `{kebab-case-solution-name}` (e.g., `birthday-wishlist`).
 
 ### Step 2: Initialize Output Structure
-Create the destination directory `_output/{SolutionName}/` and the internal `src/` directory.
+Create the destination directory `_output/{SolutionName}/` and its `src/` and `tests/` directories. Backend test projects are always generated, including when `--no-frontend` is selected.
 
 ### Step 3: Copy & Adapt Local Development Files
 
@@ -129,6 +134,21 @@ Copy project directories from `src/` to `_output/{SolutionName}/src/`:
   - Update `ProjectReference` elements to point to sibling `{SolutionName}.*` projects (`../{SolutionName}.OtherProject/{SolutionName}.OtherProject.csproj`).
   - Update `<RootNamespace>` and `<AssemblyName>` where applicable.
 
+#### Backend Test Projects:
+Copy and adapt the three corresponding projects from the template root `tests/` directory:
+
+| Template source | Generated destination |
+|---|---|
+| `tests/Template.Api.Tests` | `tests/{SolutionName}.Api.Tests` |
+| `tests/Template.Application.Tests` | `tests/{SolutionName}.Application.Tests` |
+| `tests/Template.Security.Tests` | `tests/{SolutionName}.Security.Tests` |
+
+- Rename each test project and assembly to `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, or `{SolutionName}.Security.Tests`.
+- Replace `Template.` namespaces and `using` directives in test `.cs` files with `{SolutionName}.`.
+- Repoint project references from the template projects to their generated counterparts under `src/`; because tests are under `tests/`, references to source projects traverse `..\..\src\{SolutionName}.{Project}\{SolutionName}.{Project}.csproj`.
+- Preserve the xUnit, Moq, VSTest, TestHost, and coverage dependencies required by the template test suites. Adapt `tests/coverage.runsettings` to include only the generated API, Application, and Security assemblies. Do not include frontend or test assemblies in the production coverage denominator.
+- Keep any test-only signing configuration ephemeral. Do not copy production secrets into generated test sources or settings.
+
 #### Frontend Project (React):
 When `includeFrontend = true`:
 - Copy `src/Template.Frontend/Template.Frontend.React` to `src/{SolutionName}.Frontend.React`.
@@ -144,9 +164,10 @@ When `includeFrontend = true`:
   - Remove `status` entry from `src/shared/bff/endpoints.ts`, `src/modules/smartadmin/navigation.ts`, and `proxy.ts`.
 
 ### Step 5: Generate `{SolutionName}.sln`
-Generate a standard .NET 9 solution file at the solution root containing exclusively the 8 backend projects under `src/`:
+Generate a standard .NET 9 solution file at the solution root containing the 8 production backend projects and all 3 backend test projects:
 - `.Api`, `.Application`, `.Contract`, `.DatabaseFactory`, `.Infrastructure`, `.Model`, `.Repository`, `.Security`.
-- Organize projects inside a solution folder named `src`.
+- Test projects: `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`.
+- Organize production projects inside a solution folder named `src` and test projects inside a solution folder named `tests`.
 - Note: The React frontend project is an npm workspace and is not part of the Visual Studio `.sln`.
 
 ### Step 6: Generate Schema Entities via `schema-mapper`
@@ -159,6 +180,10 @@ For each entity identified in the input JSON schema:
   5. *(If frontend enabled)* BFF route handlers in `app/api/bff/{entityname}/` (`route.ts` and `[id]/route.ts`)
   6. *(If frontend enabled)* Feature module in `src/features/{entityname}/` (`types.ts`, `api.ts`, `hooks/use{Entity}.ts`, and `components/`)
   7. *(If frontend enabled)* Next.js App Router pages in `app/{entityname}/` (`page.tsx`, `create/page.tsx`, `edit/[id]/page.tsx`)
+  8. Backend application-handler tests in `tests/{SolutionName}.Application.Tests/`
+  9. Backend API route tests in `tests/{SolutionName}.Api.Tests/`
+
+For every input schema entity, add its own query-handler, command-handler, and mapper tests to the existing Application/API test projects, plus meaningful tests for any other generated behavior-bearing backend classes in the corresponding test project. The test inventory must account for every entity regardless of how many schemas or entities are supplied; do not create a test project per entity or trivial tests solely for data-container properties. Tests use the real generated handlers and endpoint mappers, with replaceable repositories mocked as prescribed by `schema-mapper`. No frontend tests are generated.
 
 ### Step 7: Update Registrations & Wiring
 
@@ -232,7 +257,13 @@ For each entity identified in the input JSON schema:
 
 Before finalizing the generated project, verify:
 - [ ] Solution root contains `.sln`, `.vscode/`, `mongo-init/`, `docker-compose.yml`, `.env_template`, and `src/`.
-- [ ] All `.csproj` projects reside directly under `src/`.
+- [ ] All 8 production `.csproj` projects reside under `src/`, and the 3 backend test `.csproj` projects reside under root `tests/`.
+- [ ] All 11 backend production/test projects are included in the generated solution with correct project references.
+- [ ] Each generated backend test project uses xUnit and Moq, and all test namespaces/assembly names match `{SolutionName}`.
+- [ ] Every schema entity's application handlers, API routes, and other generated behavior-bearing backend classes have corresponding passing tests in the existing backend test projects.
+- [ ] All three backend test projects run when frontend generation is disabled; no frontend test project or test assets are present.
+- [ ] If coverage is collected, schema-generated source in the API and Application assemblies is included in the coverage denominator.
+- [ ] The generated solution builds and the backend test suites pass without live MongoDB/network infrastructure.
 - [ ] No `Template.` namespaces or using directives remain in generated C# code.
 - [ ] `User`, `UserAccessInfo`, and all Value Objects (`PersonName`, `Email`, `UserIdentifier`, `ActiveInfo`) are present.
 - [ ] Security project (`{SolutionName}.Security`) is included and referenced.
@@ -249,7 +280,9 @@ Upon completing generation, report:
 - **Solution Name & Location**: `_output/{SolutionName}/`
 - **Frontend Included**: Yes / No (`--no-frontend`)
 - **Projects Created**: List of all projects in solution
+- **Backend Test Projects**: List the API, Application, and Security test projects and the schema-generated entity test suites
 - **Entities Scaffolding**: List of all entities generated from schema
+- **Combined Backend Coverage**: If collected, report aggregate coverage for the generated API, Application, and Security assemblies without applying a required threshold.
 - **Quickstart Instructions**:
   ```bash
   # 1. Start MongoDB and Backend API

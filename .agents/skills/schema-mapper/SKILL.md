@@ -120,53 +120,91 @@ services
 Create two handlers for each entity:
 
 #### Query Handler: `{EntityName}QueryHandler.cs`
-Implements both `IQueryHandler<QuerySingle<{EntityName}>, {EntityName}>` and `IQueryHandler<QueryMany<{EntityName}>, List<{EntityName}>>`:
+Implements both `IQueryHandler<QuerySingle<EntityContract>, EntityContract>` and `IQueryHandler<QueryMany<EntityContract>, List<EntityContract>>`, where `EntityContract` is the generated Contract DTO and the repository stores the Model entity:
 
 ```csharp
 using {SolutionName}.Application.Queries;
-using {SolutionName}.Model;
+using {SolutionName}.Application.Interfaces.Handlers;
+using EntityContract = {SolutionName}.Contract.{EntityName};
+using EntityModel = {SolutionName}.Model.{EntityName};
 using {SolutionName}.Model.Interfaces;
+using {SolutionName}.Infrastructure.Exceptions;
 
 namespace {SolutionName}.Application.Handlers;
 
-public class {EntityName}QueryHandler(IRepository<{EntityName}, string> repository) :
-    IQueryHandler<QuerySingle<{EntityName}>, {EntityName}>,
-    IQueryHandler<QueryMany<{EntityName}>, List<{EntityName}>>
+public class {EntityName}QueryHandler(IRepository<EntityModel, string> repository) :
+    IQueryHandler<QuerySingle<EntityContract>, EntityContract>,
+    IQueryHandler<QueryMany<EntityContract>, List<EntityContract>>
 {
-    public async Task<{EntityName}> Handle(QuerySingle<{EntityName}> query, CancellationToken cancellationToken = default)
+    public async Task<EntityContract> HandleAsync(QuerySingle<EntityContract> query, CancellationToken cancellationToken = default)
     {
-        return await repository.GetByIdAsync(query.Id, cancellationToken);
+        var model = await repository.GetByIdAsync(query.Id) ?? throw new ResourceNotFoundException();
+        return MapToContract(model);
     }
 
-    public async Task<List<{EntityName}>> Handle(QueryMany<{EntityName}> query, CancellationToken cancellationToken = default)
+    public async Task<List<EntityContract>> HandleAsync(QueryMany<EntityContract> query, CancellationToken cancellationToken = default)
     {
-        return await repository.GetAllAsync(cancellationToken);
+        var models = await repository.ListAsync(_ => true);
+        return [.. models.Select(MapToContract)];
     }
+
+    private static EntityContract MapToContract(EntityModel model) => new()
+    {
+        Id = model.Id,
+        // Map each schema property, including nested values and collections.
+    };
 }
 ```
 
 #### Command Handler: `{EntityName}CommandHandler.cs`
-Implements `ICommandHandler<Command<{EntityName}>, {EntityName}>`:
+Implements `ICommandHandler<Command<EntityContract>, EntityContract>`. Map all schema properties between the contract DTO and model using the same nullability/type rules as the Model and Contract layers:
 
 ```csharp
 using {SolutionName}.Application.Commands;
-using {SolutionName}.Model;
+using {SolutionName}.Contract.Common;
+using {SolutionName}.Application.Interfaces.Handlers;
+using EntityContract = {SolutionName}.Contract.{EntityName};
+using EntityModel = {SolutionName}.Model.{EntityName};
 using {SolutionName}.Model.Interfaces;
+using {SolutionName}.Infrastructure.Exceptions;
 
 namespace {SolutionName}.Application.Handlers;
 
-public class {EntityName}CommandHandler(IRepository<{EntityName}, string> repository) :
-    ICommandHandler<Command<{EntityName}>, {EntityName}>
+public class {EntityName}CommandHandler(IRepository<EntityModel, string> repository) :
+    ICommandHandler<Command<EntityContract>, EntityContract>
 {
-    public async Task<{EntityName}> Handle(Command<{EntityName}> command, CancellationToken cancellationToken = default)
+    public async Task<Result<EntityContract>> HandleAsync(Command<EntityContract> command, CancellationToken cancellationToken = default)
     {
-        return command.Operation switch
+        switch (command.Operation)
         {
-            CommandOperation.Create => await repository.AddAsync(command.Entity, cancellationToken),
-            CommandOperation.Update => await repository.UpdateAsync(command.Entity, cancellationToken),
-            CommandOperation.Delete => await repository.DeleteAsync(command.Entity.Id, cancellationToken),
-            _ => throw new NotSupportedException($"Operation {command.Operation} is not supported.")
-        };
+            case CommandOperation.Create:
+                var created = await repository.AddAsync(MapToModel(command.Value));
+                command.Value.Id = created.Id;
+                break;
+            case CommandOperation.Update:
+                var existing = await repository.GetByIdAsync(command.Value.Id!) ?? throw new ResourceNotFoundException();
+                MapToModel(command.Value, existing);
+                await repository.UpdateAsync(existing);
+                break;
+            case CommandOperation.Delete:
+                await repository.DeleteAsync(command.Value.Id!);
+                break;
+            default:
+                throw new NotSupportedException($"Operation {command.Operation} is not supported.");
+        }
+
+        return new Result<EntityContract>(command.Value);
+    }
+
+    private static EntityModel MapToModel(EntityContract value) => new()
+    {
+        Id = null!,
+        // Map each schema property, including nested values and collections.
+    };
+
+    private static void MapToModel(EntityContract value, EntityModel model)
+    {
+        // Copy each schema property to the existing model.
     }
 }
 ```
@@ -182,15 +220,14 @@ services.AddScoped<{EntityName}CommandHandler>();
 
 ### 5. API Layer (`{SolutionName}.Api/Extensions/EndpointMappers/`)
 
-Create `{EntityName}Mapper.cs` exposing 5 REST endpoints using `ApiHandler.HandleEndpointAsync`:
-- Endpoint routes use lowercase singular nouns: `/{entityname}` (e.g. `/wishlist`).
+Create `{EntityName}Mapper.cs` with collection/item GET, POST, PUT, and DELETE endpoints using the existing template contracts: `ApiHandler.HandleEndpointAsync`, `Results`, `QuerySingle<T>(id)`, `QueryMany<T>()`, `Command<T>(value, operation)`, and `ApiHandler.HandleResult`. Use the Contract DTO at the HTTP boundary and preserve the template's current authorization metadata pattern; test generation MUST NOT change route security behavior. Routes use the lowercase singular entity name.
 
 ```csharp
-using {SolutionName}.Api.Handlers;
 using {SolutionName}.Application.Commands;
 using {SolutionName}.Application.Handlers;
 using {SolutionName}.Application.Queries;
-using {SolutionName}.Model;
+using {SolutionName}.Contract.Common;
+using EntityContract = {SolutionName}.Contract.{EntityName};
 using Microsoft.AspNetCore.Mvc;
 
 namespace {SolutionName}.Api.Extensions.EndpointMappers;
@@ -199,39 +236,50 @@ public static class {EntityName}Mapper
 {
     public static WebApplication Map{EntityName}Endpoint(this WebApplication app)
     {
-        var group = app.MapGroup("/{entityname}")
+        app.MapGet("/{entityname}", ({EntityName}QueryHandler handler, CancellationToken ct) =>
+            ApiHandler.HandleEndpointAsync(async () =>
+            {
+                var result = await handler.HandleAsync(new QueryMany<EntityContract>(), ct);
+                return Results.Ok(result);
+            }))
             .WithTags("{EntityName}");
 
-        group.MapGet("/", async ([FromServices] {EntityName}QueryHandler handler, CancellationToken ct) =>
-        {
-            return await ApiHandler.HandleEndpointAsync(
-                async () => await handler.Handle(new QueryMany<{EntityName}>(), ct));
-        });
+        app.MapGet("/{entityname}/{id}", (string id, {EntityName}QueryHandler handler, CancellationToken ct) =>
+            ApiHandler.HandleEndpointAsync(async () =>
+            {
+                var result = await handler.HandleAsync(new QuerySingle<EntityContract>(id), ct);
+                return Results.Ok(result);
+            }))
+            .WithTags("{EntityName}");
 
-        group.MapGet("/{id}", async (string id, [FromServices] {EntityName}QueryHandler handler, CancellationToken ct) =>
-        {
-            return await ApiHandler.HandleEndpointAsync(
-                async () => await handler.Handle(new QuerySingle<{EntityName}> { Id = id }, ct));
-        });
+        app.MapPost("/{entityname}", ([FromBody] EntityContract payload, {EntityName}CommandHandler handler, CancellationToken ct) =>
+            ApiHandler.HandleEndpointAsync(async () =>
+            {
+                var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Create), ct);
+                var created = ApiHandler.HandleResult(result);
+                return Results.Created($"/{entityname}/{created.Id}", new Result<string>(created.Id));
+            }))
+            .WithTags("{EntityName}");
 
-        group.MapPost("/", async ([FromBody] {EntityName} model, [FromServices] {EntityName}CommandHandler handler, CancellationToken ct) =>
-        {
-            return await ApiHandler.HandleEndpointAsync(
-                async () => await handler.Handle(new Command<{EntityName}> { Entity = model, Operation = CommandOperation.Create }, ct));
-        });
+        app.MapPut("/{entityname}/{id}", (string id, [FromBody] EntityContract payload, {EntityName}CommandHandler handler, CancellationToken ct) =>
+            ApiHandler.HandleEndpointAsync(async () =>
+            {
+                payload.Id = id;
+                var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Update), ct);
+                ApiHandler.HandleResult(result);
+                return Results.NoContent();
+            }))
+            .WithTags("{EntityName}");
 
-        group.MapPut("/{id}", async (string id, [FromBody] {EntityName} model, [FromServices] {EntityName}CommandHandler handler, CancellationToken ct) =>
-        {
-            model.Id = id;
-            return await ApiHandler.HandleEndpointAsync(
-                async () => await handler.Handle(new Command<{EntityName}> { Entity = model, Operation = CommandOperation.Update }, ct));
-        });
-
-        group.MapDelete("/{id}", async (string id, [FromServices] {EntityName}CommandHandler handler, CancellationToken ct) =>
-        {
-            return await ApiHandler.HandleEndpointAsync(
-                async () => await handler.Handle(new Command<{EntityName}> { Entity = new {EntityName} { Id = id }, Operation = CommandOperation.Delete }, ct));
-        });
+        app.MapDelete("/{entityname}/{id}", (string id, {EntityName}CommandHandler handler, CancellationToken ct) =>
+            ApiHandler.HandleEndpointAsync(async () =>
+            {
+                var payload = new EntityContract { Id = id /* initialize required schema properties as needed */ };
+                var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Delete), ct);
+                ApiHandler.HandleResult(result);
+                return Results.NoContent();
+            }))
+            .WithTags("{EntityName}");
 
         return app;
     }
@@ -244,9 +292,34 @@ In `{SolutionName}.Api/Extensions/WebApplicationExtensions.cs`:
 app.Map{EntityName}Endpoint();
 ```
 
+### 6. Backend Test Projects
+
+The project-generation workflow creates three xUnit test projects under root `tests/`: `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`. For every entity from every input schema, add its own query-handler, command-handler, and mapper tests to the existing Application/API test projects using Moq `Mock<T>` for replaceable dependencies; do not create a project per entity. Account for all entities regardless of their number, and add meaningful tests in the corresponding backend test project for any other generated behavior-bearing classes associated with each entity. Do not add trivial tests solely for properties of data-only models or DTOs.
+
+#### Application handler tests
+
+Generate `{EntityName}QueryHandlerTests.cs` and `{EntityName}CommandHandlerTests.cs` under `{SolutionName}.Application.Tests/Handlers/`.
+
+- Instantiate the real generated handler and mock `IRepository<{SolutionName}.Model.{EntityName}, string>` with Moq.
+- Query tests cover single-item and collection mapping; assert the existing not-found behavior for a missing item.
+- Command tests cover create (including returned/generated ID), update, delete, repository interactions, and unsupported operations. Cover update of a missing entity where the generated handler throws the existing resource-not-found exception.
+- Use representative schema values for required, optional, nested, and collection properties. Do not write tests that only assert plain property getters/setters.
+- Match method names, records, result wrappers, and cancellation behavior to the current source contracts (`HandleAsync`, `Command<T>.Value`, `Result<T>`, and the repository interface). Do not mock concrete non-virtual handlers.
+
+#### API route tests
+
+Generate `{EntityName}MapperTests.cs` under `{SolutionName}.Api.Tests/Endpoints/`.
+
+- Use `Microsoft.AspNetCore.TestHost` with a test-built `WebApplication`; invoke the generated mapper extension and register real generated handlers with Moq-backed repositories.
+- Exercise collection/item reads, create, update, and delete through HTTP requests. Assert status codes, representative JSON/result payloads, and relevant repository calls.
+- Cover missing-resource and collaborator/application errors according to the generated handler and `ApiHandler` behavior. Preserve, and test where relevant, the existing mapper authorization configuration rather than changing it for testability.
+- Run without MongoDB, network services, or the frontend. The same tests are generated when `--no-frontend` is selected.
+
+If coverage is collected, the combined coverage report must include schema-generated handlers/mappers compiled into the in-scope Application/API assemblies; never exclude production source merely because it was generated. No generated-solution coverage threshold is required.
+
 ---
 
-### 6. Frontend Layer (`Template.Frontend.React`)
+### 7. Frontend Layer (`Template.Frontend.React`)
 
 When frontend generation is enabled, generate the following components inside `src/{SolutionName}.Frontend.React`:
 
