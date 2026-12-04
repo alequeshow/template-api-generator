@@ -23,8 +23,7 @@ public static class StatusMapper
         .WithName("GetStatusById")
         .Produces<Status>(StatusCodes.Status200OK)
         .Produces<ErrorResult>(StatusCodes.Status404NotFound)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapGet("/status", (StatusQueryHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -36,8 +35,7 @@ public static class StatusMapper
         .RequireAuthorization()
         .WithName("GetStatus")
         .Produces<IEnumerable<Status>>(StatusCodes.Status200OK)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapPost("/status", (Status payload, StatusCommandHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -54,8 +52,7 @@ public static class StatusMapper
         .WithName("AddStatus")
         .Produces<string>(StatusCodes.Status201Created)
         .Produces(StatusCodes.Status400BadRequest)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapPut("/status/{id}", (string id, Status payload, StatusCommandHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -73,8 +70,7 @@ public static class StatusMapper
         .Produces(StatusCodes.Status204NoContent)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces<ErrorResult>(StatusCodes.Status404NotFound)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapDelete("/status/{id}", (string id, StatusCommandHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -92,8 +88,7 @@ public static class StatusMapper
         .Produces(StatusCodes.Status204NoContent)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces<ErrorResult>(StatusCodes.Status404NotFound)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         return app;
     }

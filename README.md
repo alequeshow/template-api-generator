@@ -2,7 +2,7 @@
 
 Welcome! I created this repository as both a working reference template and a starting point for generating domain-specific solutions from JSON schemas.
 
-- As a **working reference**, it demonstrates a layered .NET 9 API with MongoDB, CQRS, authentication, and a Next.js/React frontend.
+- As a **working reference**, it demonstrates a layered .NET 10 API with MongoDB, CQRS, authentication, and a Next.js/React frontend.
 - As a **solution generator**, it gives you repository skills and JSON schemas to scaffold domain-specific solutions without changing the reference application.
 
 If you'd like to explore the architecture and layer responsibilities in more detail, see [.agents/project-structure.md](.agents/project-structure.md).
@@ -20,9 +20,19 @@ Here's where you can find the main parts of the repository:
 
 To run the reference application, you'll need:
 
-- .NET 9 SDK
+- .NET 10 SDK
 - Docker with Docker Compose
 - Node.js and npm
+
+## Verify the backend
+
+From the repository root, restore, build, and run all backend test suites:
+
+```text
+dotnet restore ApiGenerator.sln
+dotnet build ApiGenerator.sln --no-restore
+dotnet test ApiGenerator.sln --no-build
+```
 
 1. Copy [.env_template](.env_template) to `.env` and provide your local-only MongoDB and JWT values. Docker Compose requires `MONGO_LOCAL_PASSWORD` and `JWT_SECRET`; never commit `.env` or its secret values.
 2. From the repository root, start MongoDB and the API:

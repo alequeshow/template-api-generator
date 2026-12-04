@@ -36,7 +36,6 @@ public static class AuthenticationMapper
         .Produces<Result<string>>(StatusCodes.Status201Created)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces<ErrorResult>(StatusCodes.Status409Conflict)
-        .WithOpenApi()
         .WithTags("Authentication");
 
         app.MapPost("/auth/token", ([FromBody] UserCredentialsRequest credentials, IAuthenticationService authService, CancellationToken ct) =>
@@ -52,7 +51,6 @@ public static class AuthenticationMapper
         .Produces<TokenAuthenticationResult>(StatusCodes.Status200OK)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi()
         .WithTags("Authentication");
 
         app.MapPost("/auth/token/refresh", ([FromBody] RefreshTokenRequest request, IAuthenticationService authService, CancellationToken ct) =>
@@ -67,7 +65,6 @@ public static class AuthenticationMapper
         .Produces<TokenAuthenticationResult>(StatusCodes.Status200OK)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi()
         .WithTags("Authentication");
 
         app.MapPost("/auth/token/revoke", (IAuthenticationService authService, HttpContext httpContext, CancellationToken ct) =>
@@ -82,7 +79,6 @@ public static class AuthenticationMapper
         .Produces(StatusCodes.Status204NoContent)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi()
         .WithTags("Authentication");
 
         app.MapPost("/auth/userinfo", (IAuthenticationService authService, HttpContext httpContext, CancellationToken ct) =>
@@ -97,7 +93,6 @@ public static class AuthenticationMapper
         .Produces<User>(StatusCodes.Status200OK)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi()
         .WithTags("Authentication");            
 
         return app;

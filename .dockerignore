@@ -1,6 +1,7 @@
 **/.classpath
 **/.dockerignore
 **/.env
+**/.env*
 **/.git
 **/.gitignore
 **/.project
@@ -16,6 +17,8 @@
 **/charts
 **/docker-compose*
 **/Dockerfile*
+**/*.log*
+**/coverage
 **/node_modules
 **/npm-debug.log
 **/obj
