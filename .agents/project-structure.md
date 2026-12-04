@@ -2,7 +2,7 @@
 
 ## Overview & Purpose
 
-The **Template API Generator** is a production-ready reference template for building microservices and Web APIs in .NET 9 paired with a modern React frontend. It is designed around clean/layered architecture principles, utilizing MongoDB as the document store, CQRS (Command Query Responsibility Segregation) for application operations, a built-in authentication and security subsystem (PBKDF2 password hashing and JWT bearer tokens), and a Next.js 16 / React 19 frontend utilizing a Backend-for-Frontend (BFF) architecture.
+The **Template API Generator** is a production-ready reference template for building microservices and Web APIs in .NET 10 paired with a modern React frontend. It is designed around clean/layered architecture principles, utilizing MongoDB as the document store, CQRS (Command Query Responsibility Segregation) for application operations, a built-in authentication and security subsystem (PBKDF2 password hashing and JWT bearer tokens), and a Next.js 16 / React 19 frontend utilizing a Backend-for-Frontend (BFF) architecture.
 
 This repository serves as:
 1. A reference implementation of a complete layered .NET application with a modern React frontend.

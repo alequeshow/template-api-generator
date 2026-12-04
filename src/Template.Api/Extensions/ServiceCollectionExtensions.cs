@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using System.Text;
 using Template.Api.Configuration;
 using Template.Application.Extensions;
@@ -67,20 +67,10 @@ public static class ServiceCollectionExtensions
                 Description = "Enter your JWT token in the format: Bearer {your token}"
             });
 
-            options.AddSecurityRequirement(new OpenApiSecurityRequirement
-        {
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                new OpenApiSecurityScheme
-                {
-                    Reference = new OpenApiReference
-                    {
-                        Type = ReferenceType.SecurityScheme,
-                        Id = "Bearer"
-                    }
-                },
-                Array.Empty<string>()
-            }
-        });
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
+            });
 
             options.SwaggerDoc("v1", new OpenApiInfo
             {

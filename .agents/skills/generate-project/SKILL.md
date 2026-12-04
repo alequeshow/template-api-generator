@@ -85,7 +85,7 @@ Copy development configuration from the repository root to `_output/{SolutionNam
    - Update all references from `Template.Api` to `{SolutionName}.Api`.
    - Update DLL path:
      ```json
-     "program": "${workspaceFolder}/src/{SolutionName}.Api/bin/Debug/net9.0/{SolutionName}.Api.dll"
+     "program": "${workspaceFolder}/src/{SolutionName}.Api/bin/Debug/net10.0/{SolutionName}.Api.dll"
      ```
 2. **`.vscode/tasks.json`**:
    - Update project path in build/restore tasks:
@@ -156,7 +156,7 @@ When `includeFrontend = true`:
 - In `.env.example` and `.env.local`: ensure `NEXT_PUBLIC_API_BASE_URL=http://localhost:5000`.
 
 ### Step 5: Generate `{SolutionName}.sln`
-Generate a standard .NET 9 solution file at the solution root containing the 8 production backend projects and all 3 backend test projects:
+Generate a standard .NET 10 solution file at the solution root containing the 8 production backend projects and all 3 backend test projects:
 - `.Api`, `.Application`, `.Contract`, `.DatabaseFactory`, `.Infrastructure`, `.Model`, `.Repository`, `.Security`.
 - Test projects: `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`.
 - Organize production projects inside a solution folder named `src` and test projects inside a solution folder named `tests`.
