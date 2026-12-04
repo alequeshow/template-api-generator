@@ -155,14 +155,6 @@ When `includeFrontend = true`:
 - In `package.json`: update `name` to `{kebab-case-solution-name}-frontend`.
 - In `.env.example` and `.env.local`: ensure `NEXT_PUBLIC_API_BASE_URL=http://localhost:5000`.
 
-#### Status Sample Cleanup:
-- In backend: Remove `Template.Model/Status.cs`, `Template.Contract/Status.cs`, `StatusQueryHandler.cs`, `StatusCommandHandler.cs`, and `StatusMapper.cs`.
-- In frontend: Remove sample status files:
-  - `src/features/status/`
-  - `app/status/`
-  - `app/api/bff/status/`
-  - Remove `status` entry from `src/shared/bff/endpoints.ts`, `src/modules/smartadmin/navigation.ts`, and `proxy.ts`.
-
 ### Step 5: Generate `{SolutionName}.sln`
 Generate a standard .NET 9 solution file at the solution root containing the 8 production backend projects and all 3 backend test projects:
 - `.Api`, `.Application`, `.Contract`, `.DatabaseFactory`, `.Infrastructure`, `.Model`, `.Repository`, `.Security`.

@@ -34,6 +34,18 @@ A JSON schema definition typically contains:
 
 ---
 
+## Status Sample Cleanup:
+Before starting the generation process, clean up the sample status entity from both backend and frontend to avoid conflicts with the new entities.
+
+- Remove any references to `Status` in test files, including dedicated test files for the sample entity, to avoid test failures related to the removed sample entity.
+- In backend: Remove `Template.Model/Status.cs`, `Template.Contract/Status.cs`, `StatusQueryHandler.cs`, `StatusCommandHandler.cs`, and `StatusMapper.cs`.
+- In frontend: Remove sample status files:
+  - `src/features/status/`
+  - `app/status/`
+  - `app/api/bff/status/`
+  - Remove `status` entry from `src/shared/bff/endpoints.ts`, `src/modules/smartadmin/navigation.ts`, and `proxy.ts`.
+- Remove any references to `Status` in routing, navigation, or other configuration files to ensure the sample entity is fully cleaned up.
+
 ## Layer-by-Layer Generation Rules
 
 For every entity defined in the schema (e.g. `Wishlist`):
@@ -679,3 +691,4 @@ Value Objects are used in the domain model to encapsulate and enforce invariants
   - `ActiveInfo()`: Encapsulates `IsActive`, `IsActiveFrom`, `DeactivatedSince`, with `Activate()` and `Deactivate()` methods.
 - **In `{SolutionName}.Contract`**: Flattened representation for JSON serialization over the wire.
   - E.g. `User.cs` in Contract exposes plain strings: `FirstName`, `LastName`, `Email`, `UserIdentifier`, and `IsActive` boolean.
+
