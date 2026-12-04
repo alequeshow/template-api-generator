@@ -23,8 +23,7 @@ public static class UserMapper
         .WithName("GetUserById")
         .Produces<User>(StatusCodes.Status200OK)
         .Produces<ErrorResult>(StatusCodes.Status404NotFound)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapGet("/user", (UserQueryHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -36,8 +35,7 @@ public static class UserMapper
         .RequireAuthorization()
         .WithName("GetUser")
         .Produces<IEnumerable<User>>(StatusCodes.Status200OK)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapPost("/user", (User payload, UserCommandHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -53,8 +51,7 @@ public static class UserMapper
         .WithName("AddUser")
         .Produces<Result<string>>(StatusCodes.Status201Created)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapPut("/user/{id}", (string id, User payload, UserCommandHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -73,8 +70,7 @@ public static class UserMapper
         .Produces(StatusCodes.Status204NoContent)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces<ErrorResult>(StatusCodes.Status404NotFound)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         app.MapDelete("/user/{id}", (string id, UserCommandHandler handler, CancellationToken ct) =>
         ApiHandler.HandleEndpointAsync(async () =>
@@ -99,8 +95,7 @@ public static class UserMapper
         .Produces<User>(StatusCodes.Status204NoContent)
         .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
         .Produces<ErrorResult>(StatusCodes.Status404NotFound)
-        .Produces(StatusCodes.Status401Unauthorized)
-        .WithOpenApi();
+        .Produces(StatusCodes.Status401Unauthorized);
 
         return app;
     }
