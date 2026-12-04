@@ -144,7 +144,7 @@ Copy and adapt the three corresponding projects from the template root `tests/` 
 | `tests/Template.Security.Tests` | `tests/{SolutionName}.Security.Tests` |
 
 - Rename each test project and assembly to `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, or `{SolutionName}.Security.Tests`.
-- Replace `Template.` namespaces and `using` directives in test `.cs` files with `{SolutionName}.`.
+- Replace the `Template.` namespace prefix with `{SolutionName}.` throughout test `.cs` files, including namespace declarations, regular and alias `using` directives, and fully qualified type references inside expressions and generic arguments.
 - Repoint project references from the template projects to their generated counterparts under `src/`; because tests are under `tests/`, references to source projects traverse `..\..\src\{SolutionName}.{Project}\{SolutionName}.{Project}.csproj`.
 - Preserve the xUnit, Moq, VSTest, TestHost, and coverage dependencies required by the template test suites. Adapt `tests/coverage.runsettings` to include only the generated API, Application, and Security assemblies. Do not include frontend or test assemblies in the production coverage denominator.
 - Keep any test-only signing configuration ephemeral. Do not copy production secrets into generated test sources or settings.

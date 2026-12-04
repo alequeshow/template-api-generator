@@ -7,7 +7,7 @@
           <Format>cobertura</Format>
           <Include>[Template.Api]*,[Template.Application]*,[Template.Security]*</Include>
           <IncludeTestAssembly>false</IncludeTestAssembly>
-          <ExcludeByAttribute>CompilerGeneratedAttribute,GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <ExcludeByAttribute>GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
           <ExcludeByFile>**/obj/**/*.cs,**/bin/**/*.cs,**/*AssemblyInfo.cs</ExcludeByFile>
         </Configuration>
       </DataCollector>

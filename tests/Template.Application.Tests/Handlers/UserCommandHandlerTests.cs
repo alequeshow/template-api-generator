@@ -22,6 +22,7 @@ public class UserCommandHandlerTests
             });
         var validator = ValidValidator();
         var payload = CreateContractUser();
+        payload.Id = null;
 
         var result = await new UserCommandHandler(repository.Object, validator.Object)
             .HandleAsync(new Command<User>(payload, CommandOperation.Create));

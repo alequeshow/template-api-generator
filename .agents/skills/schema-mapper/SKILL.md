@@ -235,6 +235,7 @@ services.AddScoped<{EntityName}CommandHandler>();
 Create `{EntityName}Mapper.cs` with collection/item GET, POST, PUT, and DELETE endpoints using the existing template contracts: `ApiHandler.HandleEndpointAsync`, `Results`, `QuerySingle<T>(id)`, `QueryMany<T>()`, `Command<T>(value, operation)`, and `ApiHandler.HandleResult`. Use the Contract DTO at the HTTP boundary and preserve the template's current authorization metadata pattern; test generation MUST NOT change route security behavior. Routes use the lowercase singular entity name.
 
 ```csharp
+using {SolutionName}.Api.Handlers;
 using {SolutionName}.Application.Commands;
 using {SolutionName}.Application.Handlers;
 using {SolutionName}.Application.Queries;

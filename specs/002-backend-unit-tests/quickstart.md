@@ -52,6 +52,7 @@ Implementation should add `tests\coverage.runsettings` to include only `Template
 Collect all three reports and merge them:
 
 ```powershell
+if (Test-Path -LiteralPath TestResults) { Remove-Item -LiteralPath TestResults -Recurse -Force }
 dotnet test ApiGenerator.sln --collect:"XPlat Code Coverage" --settings tests\coverage.runsettings --results-directory TestResults
 reportgenerator "-reports:TestResults\**\coverage.cobertura.xml" "-targetdir:TestResults\Coverage" "-reporttypes:Html;TextSummary;Cobertura"
 ```
