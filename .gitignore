@@ -86,3 +86,4 @@ Thumbs.db
 
 # Spec Kit Python runtime cache
 .specify/scripts/python/__pycache__/
+TestResults/
