@@ -77,9 +77,11 @@ node_modules/
 *.svclog
 *.sln.docstates
 .env
+.env*
 bin/
 dist/
 build/
+coverage/
 .vscode/
 .DS_Store
 Thumbs.db

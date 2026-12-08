@@ -1,0 +1,207 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.selection.outputs.frontend }}
+      backend: ${{ steps.selection.outputs.backend }}
+    steps:
+      - name: Classify pull request changes
+        if: github.event_name == 'pull_request'
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            frontend:
+              - 'src/Template.Frontend/**'
+              - '.github/workflows/ci.yml'
+              - 'ApiGenerator.sln'
+              - 'global.json'
+              - 'Directory.Build.*'
+              - 'Directory.Packages.props'
+              - 'NuGet.Config'
+              - 'tests/coverage.runsettings'
+            backend:
+              - 'src/Template.Api/**'
+              - 'src/Template.Application/**'
+              - 'src/Template.Contract/**'
+              - 'src/Template.DatabaseFactory/**'
+              - 'src/Template.Infrastructure/**'
+              - 'src/Template.Model/**'
+              - 'src/Template.Repository/**'
+              - 'src/Template.Security/**'
+              - 'tests/**'
+              - '.github/workflows/ci.yml'
+              - 'ApiGenerator.sln'
+              - 'global.json'
+              - 'Directory.Build.*'
+              - 'Directory.Packages.props'
+              - 'NuGet.Config'
+              - 'tests/coverage.runsettings'
+      - name: Select application checks
+        id: selection
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FRONTEND_CHANGED: ${{ steps.filter.outputs.frontend }}
+          BACKEND_CHANGED: ${{ steps.filter.outputs.backend }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=$FRONTEND_CHANGED" >> "$GITHUB_OUTPUT"
+            echo "backend=$BACKEND_CHANGED" >> "$GITHUB_OUTPUT"
+          fi
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/Template.Frontend/Template.Frontend.React/package-lock.json
+      - name: Install frontend dependencies
+        id: install
+        working-directory: src/Template.Frontend/Template.Frontend.React
+        run: npm ci
+      - name: Build frontend
+        id: build
+        working-directory: src/Template.Frontend/Template.Frontend.React
+        run: npm run build
+      - name: Run frontend unit tests with coverage
+        id: tests
+        working-directory: src/Template.Frontend/Template.Frontend.React
+        run: npm run test:coverage
+      - name: Validate and report frontend results
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        working-directory: src/Template.Frontend/Template.Frontend.React
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const reportPath = "coverage/coverage-summary.json";
+          const summary = [
+            "### Frontend CI",
+            `- Build: ${process.env.BUILD_OUTCOME}`,
+            `- Unit tests: ${process.env.TEST_OUTCOME}`,
+          ];
+
+          if (!fs.existsSync(reportPath)) {
+            summary.push("- Line coverage: missing");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
+            throw new Error(`Frontend coverage summary is missing: ${reportPath}`);
+          }
+
+          const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+          const lineCoverage = report.total?.lines?.pct;
+          if (!Number.isFinite(lineCoverage)) {
+            summary.push("- Line coverage: invalid report");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
+            throw new Error(`Frontend coverage summary has no valid line percentage: ${reportPath}`);
+          }
+
+          summary.push(`- Line coverage: ${lineCoverage}% (minimum: 80%)`);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
+          if (lineCoverage < 80) {
+            throw new Error(`Frontend line coverage ${lineCoverage}% is below the required 80%.`);
+          }
+          NODE
+      - name: Upload frontend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: src/Template.Frontend/Template.Frontend.React/coverage
+          if-no-files-found: error
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore backend solution
+        id: restore
+        run: dotnet restore ApiGenerator.sln
+      - name: Build backend solution
+        id: build
+        run: dotnet build ApiGenerator.sln --no-restore
+      - name: Run backend unit tests with coverage
+        id: tests
+        run: dotnet test ApiGenerator.sln --no-build --no-restore --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory artifacts/backend-test-results -p:TestingPlatformDotnetTestSupport=false
+      - name: Install ReportGenerator
+        if: always()
+        run: dotnet tool install --global dotnet-reportgenerator-globaltool
+      - name: Merge backend coverage reports
+        if: always()
+        run: reportgenerator "-reports:artifacts/backend-test-results/**/coverage.cobertura.xml" "-targetdir:artifacts/backend-coverage" "-reporttypes:Cobertura;TextSummary"
+      - name: Validate and report backend results
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "### Backend CI"
+            echo "- Build: $BUILD_OUTCOME"
+            echo "- Unit tests: $TEST_OUTCOME"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          pwsh -File tests/validate-coverage.ps1 -ReportPath artifacts/backend-coverage/Cobertura.xml -MinimumCoverage 80 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload backend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: artifacts/backend-coverage
+          if-no-files-found: error
+
+  ci-gate:
+    needs:
+      - changes
+      - frontend
+      - backend
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every selected application check to pass
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+        run: |
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "Change classification did not succeed: $CHANGES_RESULT"
+            exit 1
+          fi
+          if [[ "$FRONTEND_RESULT" != "success" && "$FRONTEND_RESULT" != "skipped" ]]; then
+            echo "Frontend check did not pass: $FRONTEND_RESULT"
+            exit 1
+          fi
+          if [[ "$BACKEND_RESULT" != "success" && "$BACKEND_RESULT" != "skipped" ]]; then
+            echo "Backend check did not pass: $BACKEND_RESULT"
+            exit 1
+          fi
+          echo "All selected application checks passed."
