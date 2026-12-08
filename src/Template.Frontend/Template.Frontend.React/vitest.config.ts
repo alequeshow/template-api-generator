@@ -16,9 +16,6 @@ export default defineConfig({
     coverage: {
       include: ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}", "proxy.ts"],
       reporter: ["text", "json-summary", "lcov"],
-      thresholds: {
-        lines: 80,
-      },
     },
   },
 });

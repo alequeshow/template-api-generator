@@ -16,11 +16,11 @@ The workflow persists no application data. The following entities describe the r
 | Field | Type | Constraints |
 |---|---|---|
 | Application | `frontend` or `backend` | Each has a separate job and result. |
-| Selection state | `selected` or `skipped` | Skipped only for an unrelated-only pull request. |
+| Selection state | `selected` or `unselected` | Either application may be unselected on a pull request. |
 | Build result | `passed` or `failed` | A build failure fails the selected application check. |
 | Unit-test result | `passed` or `failed` | A test failure fails the selected application check. |
-| Coverage result | `passed`, `failed`, or `missing` | Must be independently produced for the application; missing is failure. |
-| Overall result | `passed`, `failed`, or `skipped` | A selected check passes only if build, tests, report generation, and threshold validation pass. |
+| Coverage result | Valid percentage or `missing`/`invalid` | Independently reported; unavailable coverage fails the gate, not the application check solely for coverage. |
+| Overall result | `passed`, `failed`, `cancelled`, or `skipped` | Build/test failures fail the application check; coverage alone does not. Setup/infrastructure failures remain visible. |
 
 ## Coverage Report
 
@@ -30,11 +30,12 @@ The workflow persists no application data. The following entities describe the r
 | Metric | Line coverage percentage | The feature's enforced minimum is 80%. |
 | Report format | Cobertura for backend; machine-readable Vitest output for frontend | Stored as a distinct CI artifact. |
 | Included code | Application production/source files | Frontend includes source files regardless of whether tests imported them. Backend includes the established production assemblies. |
-| Validation | Pass/fail | Missing, empty/unparseable, or below-threshold report fails its application check. |
+| Validation | Valid, missing or invalid | Missing, empty/unparseable, nonnumeric or out-of-range reports fail the gate for selected applications. |
+| Gate input | Unrounded percentage and report status | Exposed as application job outputs; display rounding must not affect threshold decisions. |
 
 ## Relationships and State Transitions
 
-- One workflow run creates one `frontend` check and one `backend` check; either check may be skipped for an unrelated PR.
-- Each selected check creates one independent coverage report. Its report is not merged with the other application's report.
-- `ci-gate` depends on both check jobs. It passes when every selected check passes and unselected checks are skipped; it fails when a selected check fails or is cancelled.
-- A selected check transitions from `pending` to `running`, then to `passed` or `failed`. An unselected PR check transitions to `skipped`. A missing coverage report is a failure, never a successful terminal state.
+- One workflow run has one `frontend` check and one `backend` check; either can be unselected for a PR.
+- Each selected check attempts its own independent coverage report; reports are never merged across applications.
+- `ci-gate` depends on classification and both jobs. It passes only if classification succeeds, each selected job succeeds with valid coverage at least 80%, and unselected jobs are skipped. A selected job failure, cancellation, unexpected skip or unavailable/invalid coverage fails the gate.
+- The gate writes both application rows to its summary and log before returning its final result; intentional skips show coverage as not applicable.

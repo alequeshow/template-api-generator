@@ -31,7 +31,7 @@
 
 ## Notes
 
-- The specification defines coverage as line coverage and records the user's clarified independent 80% minimum for each application.
+- The specification defines independent 80% line-coverage minima, enforced by the aggregate gate rather than application jobs.
 - Pull-request behavior distinguishes frontend-only, backend-only, shared-impact, and unrelated changes; main-branch behavior runs both checks.
-- Build, unit-test, reporting, coverage-gate, and no-deployment boundaries are explicitly testable.
+- Build and unit-test failures, coverage-only gate failures, selected/skipped states, two-row gate reporting, and the no-deployment boundary are explicitly testable.
 - Reviewed against `.specify/memory/constitution.md` and the existing frontend and backend test setup.

@@ -6,7 +6,7 @@
 
 ## Summary
 
-Add a GitHub Actions workflow with separate frontend and backend jobs and a stable aggregate gate. Pull requests select jobs from changed paths, including shared workflow changes; pushes to `main` always run both. Each job builds and tests its application, independently reports line coverage, and fails if its coverage report is missing or below 80%. The workflow does not publish or deploy.
+Use a GitHub Actions workflow with separate frontend and backend jobs and a stable aggregate gate. Pull requests select jobs from changed paths, including shared workflow changes; pushes to `main` always run both. Each job builds and tests its application and reports line coverage; only the gate enforces the independent 80% minima and reports both results in a table. The workflow does not publish or deploy. This revision describes target behavior; see pending convergence tasks for implementation.
 
 ## Technical Context
 
@@ -16,7 +16,7 @@ Add a GitHub Actions workflow with separate frontend and backend jobs and a stab
 
 **Storage**: N/A.
 
-**Testing**: Backend xUnit projects in `tests/Template.Api.Tests`, `tests/Template.Application.Tests`, and `tests/Template.Security.Tests`; frontend Vitest tests. Backend uses `tests/coverage.runsettings` and `tests/validate-coverage.ps1`; frontend needs coverage provider configuration and an 80% line threshold.
+**Testing**: Backend xUnit projects in `tests/Template.Api.Tests`, `tests/Template.Application.Tests`, and `tests/Template.Security.Tests`; frontend Vitest tests. Backend uses `tests/coverage.runsettings` and `tests/validate-coverage.ps1`; frontend uses the Vitest coverage provider. Add focused verification of gate outcomes and reporting.
 
 **Target Platform**: GitHub-hosted Ubuntu runner; local validation uses the installed .NET 10 SDK, Node.js 22, npm, and PowerShell.
 
@@ -46,11 +46,12 @@ Add a GitHub Actions workflow with separate frontend and backend jobs and a stab
 ## Design Decisions
 
 - Keep change detection and both application jobs in one workflow. The PR change-detection job emits frontend/backend booleans; shared CI workflow changes select both. The application jobs are conditional on those outputs for pull requests and unconditional for pushes to `main`.
-- Add an always-running `ci-gate` depending on both application jobs. Require this stable check rather than a path-filtered workflow/job, so unrelated-only PRs do not leave a required status pending. The gate succeeds for deliberately skipped jobs and fails for failed or cancelled application jobs.
+- Keep the always-running `ci-gate` depending on change classification and both application jobs. Require this stable check rather than a path-filtered workflow/job, so unrelated-only PRs do not leave a required status pending. Fail for unsuccessful classification, failed/cancelled selected jobs, and selected jobs that unexpectedly skip; allow skips only when classification excludes the job.
 - Define explicit path groups: frontend paths under `src/Template.Frontend/**`; backend project and test paths under `src/Template.Api/**`, `src/Template.Application/**`, `src/Template.Contract/**`, `src/Template.DatabaseFactory/**`, `src/Template.Infrastructure/**`, `src/Template.Model/**`, `src/Template.Repository/**`, `src/Template.Security/**`, and `tests/**`; backend solution/build inputs include `ApiGenerator.sln`, `global.json`, `Directory.Build.*`, `Directory.Packages.props`, `NuGet.Config`, and `tests/coverage.runsettings`. The workflow file itself selects both jobs. Documentation-only changes do not select either.
-- Build and test the complete .NET solution in the backend job. Collect Cobertura reports from the test projects, merge the reports, then use the existing validator against the merged backend report. Preserve the expected production assembly set (`Template.Api`, `Template.Application`, and `Template.Security`) and keep the denominator limited to those production assemblies.
-- Use the Vitest v8 provider for the frontend, explicitly include first-party `.ts`/`.tsx` modules under `app/` and `src/` plus root `proxy.ts` so unimported source files do not silently disappear from the denominator, emit text summary plus machine-readable reports, and configure a project-wide 80% line threshold. Explicitly check for the expected summary report after Vitest; a missing report is a failure, not a skipped threshold check.
-- Publish coverage report artifacts and put measured coverage and build/test status in the corresponding job log/summary. Do not combine frontend and backend percentages.
+- Build and test the complete .NET solution in the backend job. Collect and merge Cobertura reports; separate extraction and structural validation from threshold enforcement. Preserve the expected production assembly set (`Template.Api`, `Template.Application`, and `Template.Security`) and the existing covered/total line calculation. Preserve existing local validator behavior unless an explicit reporting mode is selected.
+- Use the Vitest v8 provider for the frontend, include first-party `.ts`/`.tsx` modules under `app/` and `src/` plus root `proxy.ts`, and emit text and machine-readable reports. Remove the Vitest and job-level coverage thresholds so passing tests do not fail solely for low coverage.
+- Expose a machine-readable, unrounded percentage and explicit report status as application job outputs, deriving coverage from covered/total line counts where report percentages are rounded. Missing, unreadable, malformed, nonnumeric, out-of-range or zero-denominator reports must be visible as invalid/unavailable rather than a success-shaped value. Distinguish failed tests from coverage collection failures even when a combined test/coverage command fails. Coverage collection or artifact absence alone must not fail the application job; build/test and ordinary setup/infrastructure errors remain failures. Upload available reports as separate artifacts.
+- Gate both applications independently at 80%, using valid unrounded values, and fail closed for absent/invalid outputs. Emit a two-row table in the gate log and job summary before the final status, showing selection/job state, coverage and threshold outcome; mark intentionally unselected jobs as skipped/not applicable and indeterminate selection as unknown. Classification and job failures must remain visible even when reports are unavailable.
 - Use read-only workflow token permissions and no secrets, publishing, or deployment steps.
 
 **Post-design gate**: PASS. The separate jobs, gate, and report outputs preserve the constitution's boundaries; no exception is needed.
@@ -74,7 +75,7 @@ specs/004-frontend-backend-ci/
 ```text
 .github/
 └── workflows/
-    └── ci.yml                         # New combined workflow, change routing and checks
+    └── ci.yml                         # Combined workflow, change routing and checks
 
 src/
 ├── Template.Api/

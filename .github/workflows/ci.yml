@@ -70,6 +70,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      coverage_status: ${{ steps.report.outputs.coverage_status }}
+      coverage: ${{ steps.report.outputs.coverage }}
+      build_status: ${{ steps.build.outcome }}
+      test_status: ${{ steps.tests.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -83,60 +88,85 @@ jobs:
         run: npm ci
       - name: Build frontend
         id: build
+        continue-on-error: true
         working-directory: src/Template.Frontend/Template.Frontend.React
         run: npm run build
       - name: Run frontend unit tests with coverage
         id: tests
+        continue-on-error: true
         working-directory: src/Template.Frontend/Template.Frontend.React
         run: npm run test:coverage
-      - name: Validate and report frontend results
+      - name: Report frontend coverage
+        id: report
         if: always()
-        env:
-          BUILD_OUTCOME: ${{ steps.build.outcome }}
-          TEST_OUTCOME: ${{ steps.tests.outcome }}
         working-directory: src/Template.Frontend/Template.Frontend.React
         run: |
           node <<'NODE'
           const fs = require("node:fs");
           const reportPath = "coverage/coverage-summary.json";
+          let status = "unavailable";
+          let coverage = "";
+
+          if (fs.existsSync(reportPath)) {
+            try {
+              const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+              const lines = report.total?.lines;
+              const total = Number(lines?.total);
+              const covered = Number(lines?.covered);
+              if (!Number.isInteger(total) || !Number.isInteger(covered) || total <= 0 || covered < 0 || covered > total) {
+                status = "invalid";
+              } else {
+                status = "valid";
+                coverage = String((covered * 100) / total);
+              }
+            } catch {
+              status = "invalid";
+            }
+          }
+
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `coverage_status=${status}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `coverage=${coverage}\n`);
           const summary = [
             "### Frontend CI",
-            `- Build: ${process.env.BUILD_OUTCOME}`,
-            `- Unit tests: ${process.env.TEST_OUTCOME}`,
+            `- Coverage status: ${status}`,
+            `- Line coverage: ${status === "valid" ? `${coverage}%` : status}`,
           ];
-
-          if (!fs.existsSync(reportPath)) {
-            summary.push("- Line coverage: missing");
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
-            throw new Error(`Frontend coverage summary is missing: ${reportPath}`);
-          }
-
-          const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
-          const lineCoverage = report.total?.lines?.pct;
-          if (!Number.isFinite(lineCoverage)) {
-            summary.push("- Line coverage: invalid report");
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
-            throw new Error(`Frontend coverage summary has no valid line percentage: ${reportPath}`);
-          }
-
-          summary.push(`- Line coverage: ${lineCoverage}% (minimum: 80%)`);
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
-          if (lineCoverage < 80) {
-            throw new Error(`Frontend line coverage ${lineCoverage}% is below the required 80%.`);
-          }
           NODE
+      - name: Report frontend build and test results
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "### Frontend build and tests"
+            echo "- Build: $BUILD_OUTCOME"
+            echo "- Unit tests: $TEST_OUTCOME"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$BUILD_OUTCOME" != "success" ]]; then
+            exit 1
+          fi
+          if [[ "$TEST_OUTCOME" != "success" ]]; then
+            exit 1
+          fi
       - name: Upload frontend coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: frontend-coverage
           path: src/Template.Frontend/Template.Frontend.React/coverage
-          if-no-files-found: error
+          if-no-files-found: warn
 
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      coverage_status: ${{ steps.report.outputs.coverage_status }}
+      coverage: ${{ steps.report.outputs.coverage }}
+      build_status: ${{ steps.build.outcome }}
+      test_status: ${{ steps.tests.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -147,36 +177,48 @@ jobs:
         run: dotnet restore ApiGenerator.sln
       - name: Build backend solution
         id: build
+        continue-on-error: true
         run: dotnet build ApiGenerator.sln --no-restore
       - name: Run backend unit tests with coverage
         id: tests
+        continue-on-error: true
         run: dotnet test ApiGenerator.sln --no-build --no-restore --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory artifacts/backend-test-results -p:TestingPlatformDotnetTestSupport=false
       - name: Install ReportGenerator
         if: always()
         run: dotnet tool install --global dotnet-reportgenerator-globaltool
       - name: Merge backend coverage reports
         if: always()
+        continue-on-error: true
         run: reportgenerator "-reports:artifacts/backend-test-results/**/coverage.cobertura.xml" "-targetdir:artifacts/backend-coverage" "-reporttypes:Cobertura;TextSummary"
-      - name: Validate and report backend results
+      - name: Report backend coverage
+        id: report
+        if: always()
+        run: |
+          pwsh -NoProfile -File tests/validate-coverage.ps1 -ReportPath artifacts/backend-coverage/Cobertura.xml -MinimumCoverage 80 -ReportingMode -GitHubOutput "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report backend build and test results
         if: always()
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
           TEST_OUTCOME: ${{ steps.tests.outcome }}
         run: |
           {
-            echo "### Backend CI"
+            echo "### Backend build and tests"
             echo "- Build: $BUILD_OUTCOME"
             echo "- Unit tests: $TEST_OUTCOME"
-            echo ""
           } >> "$GITHUB_STEP_SUMMARY"
-          pwsh -File tests/validate-coverage.ps1 -ReportPath artifacts/backend-coverage/Cobertura.xml -MinimumCoverage 80 | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$BUILD_OUTCOME" != "success" ]]; then
+            exit 1
+          fi
+          if [[ "$TEST_OUTCOME" != "success" ]]; then
+            exit 1
+          fi
       - name: Upload backend coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-coverage
           path: artifacts/backend-coverage
-          if-no-files-found: error
+          if-no-files-found: warn
 
   ci-gate:
     needs:
@@ -186,22 +228,106 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require every selected application check to pass
+      - name: Enforce selected application coverage
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          FRONTEND_SELECTED: ${{ needs.changes.outputs.frontend }}
+          BACKEND_SELECTED: ${{ needs.changes.outputs.backend }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_BUILD: ${{ needs.frontend.outputs.build_status }}
+          BACKEND_BUILD: ${{ needs.backend.outputs.build_status }}
+          FRONTEND_TEST: ${{ needs.frontend.outputs.test_status }}
+          BACKEND_TEST: ${{ needs.backend.outputs.test_status }}
+          FRONTEND_COVERAGE_STATUS: ${{ needs.frontend.outputs.coverage_status }}
+          BACKEND_COVERAGE_STATUS: ${{ needs.backend.outputs.coverage_status }}
+          FRONTEND_COVERAGE: ${{ needs.frontend.outputs.coverage }}
+          BACKEND_COVERAGE: ${{ needs.backend.outputs.coverage }}
         run: |
+          failed=false
+
           if [[ "$CHANGES_RESULT" != "success" ]]; then
-            echo "Change classification did not succeed: $CHANGES_RESULT"
+            classification="failed"
+            frontend_selected="unknown"
+            backend_selected="unknown"
+            failed=true
+          else
+            classification="success"
+            frontend_selected="$FRONTEND_SELECTED"
+            backend_selected="$BACKEND_SELECTED"
+          fi
+
+          evaluate_application() {
+            local name="$1"
+            local selected="$2"
+            local job_result="$3"
+            local build_status="$4"
+            local test_status="$5"
+            local coverage_status="$6"
+            local coverage="$7"
+
+            if [[ "$classification" != "success" ]]; then
+              echo "$name | unknown | $job_result | unknown | Unknown selection"
+              return
+            fi
+            if [[ "$selected" != "true" ]]; then
+              echo "$name | unselected | $job_result | N/A | Not applicable"
+              if [[ "$job_result" != "skipped" ]]; then
+                failed=true
+              fi
+              return
+            fi
+
+            local threshold="Below 80%"
+            if [[ "$coverage_status" == "valid" && -n "$coverage" ]] && awk -v value="$coverage" 'BEGIN { exit !(value >= 80) }'; then
+              threshold="At/above 80%"
+            elif [[ "$coverage_status" == "valid" && -n "$coverage" ]]; then
+              threshold="Below 80%"
+            else
+              threshold="${coverage_status:-unknown}"
+            fi
+
+            local coverage_display="${coverage:-unknown}"
+            if [[ "$coverage_status" == "valid" ]]; then
+              coverage_display="${coverage}%"
+            else
+              coverage_display="${coverage_status:-unknown}"
+            fi
+
+            echo "$name | selected | $job_result | $coverage_display | $threshold"
+
+            if [[ "$job_result" != "success" && "$job_result" != "skipped" ]] ||
+               [[ "$job_result" == "skipped" ]] ||
+               [[ "$build_status" != "success" && -n "$build_status" ]] ||
+               [[ "$test_status" != "success" && -n "$test_status" ]]; then
+              failed=true
+            fi
+            if [[ "$coverage_status" != "valid" ]] ||
+               ! awk -v value="$coverage" 'BEGIN { exit !(value >= 0 && value <= 100) }' ||
+               ! awk -v value="$coverage" 'BEGIN { exit !(value >= 80) }'; then
+              failed=true
+            fi
+          }
+
+          {
+            echo "## CI gate coverage"
+            echo ""
+            echo "| Application | Selection | Job status | Coverage | Threshold outcome |"
+            echo "|---|---|---|---:|---|"
+            evaluate_application "Frontend" "$frontend_selected" "$FRONTEND_RESULT" "$FRONTEND_BUILD" "$FRONTEND_TEST" "$FRONTEND_COVERAGE_STATUS" "$FRONTEND_COVERAGE"
+            evaluate_application "Backend" "$backend_selected" "$BACKEND_RESULT" "$BACKEND_BUILD" "$BACKEND_TEST" "$BACKEND_COVERAGE_STATUS" "$BACKEND_COVERAGE"
+          } | tee /tmp/ci-gate-table
+
+          echo "### CI gate coverage" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Application | Selection | Job status | Coverage | Threshold outcome |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---:|---|" >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS='|' read -r app selection job coverage threshold; do
+            echo "| $app | $selection | $job | $coverage | $threshold |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(tail -n +5 /tmp/ci-gate-table)
+
+          if [[ "$failed" == "true" ]]; then
             exit 1
           fi
-          if [[ "$FRONTEND_RESULT" != "success" && "$FRONTEND_RESULT" != "skipped" ]]; then
-            echo "Frontend check did not pass: $FRONTEND_RESULT"
-            exit 1
-          fi
-          if [[ "$BACKEND_RESULT" != "success" && "$BACKEND_RESULT" != "skipped" ]]; then
-            echo "Backend check did not pass: $BACKEND_RESULT"
-            exit 1
-          fi
-          echo "All selected application checks passed."
+          echo "All selected application checks and coverage thresholds passed."

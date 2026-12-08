@@ -8,6 +8,8 @@
 
 **Input**: User description: "I want to create an CI workflow for both front-end and backend apps. For an open pull request, only the CI workflow related to the changes should be triggered according to frontend or backend context. For on main branch, both frontend and backend workflows should be triggered. The actions should build and run unit tests and evaluate and report code coverage. No CD (deployment) should be handled in the current scope."
 
+**Revision**: Application checks report coverage without enforcing the minimum; the aggregate gate independently enforces it and presents a results table.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Validate changed application on a pull request (Priority: P1)
@@ -48,21 +50,25 @@ A contributor or maintainer can see whether each application built and passed it
 
 **Why this priority**: A workflow is useful only when it gives actionable verification feedback and consistently enforces the agreed quality floor.
 
-**Independent Test**: Run each application's checks with passing and failing build, test, and coverage outcomes; verify the result and reported coverage are available and that each application is evaluated independently.
+**Independent Test**: Exercise passing and failing builds and tests, coverage below, at and above 80%, and unavailable coverage; verify application results, independent gate decisions, and the complete results table.
 
 **Acceptance Scenarios**:
 
-1. **Given** an application with a successful build and passing unit tests, **When** its coverage is at least 80%, **Then** its CI check passes and reports the measured coverage.
+1. **Given** all selected applications build and pass their tests and each has at least 80% line coverage, **When** CI completes, **Then** the application checks and aggregate gate pass and report the measured coverage.
 2. **Given** an application whose build or unit tests fail, **When** its CI check completes, **Then** that application's CI check fails and reports the failed validation.
-3. **Given** an application whose measured coverage is below 80%, **When** its CI check completes, **Then** that application's CI check fails and reports the measured coverage.
-4. **Given** one application's coverage is below 80% and the other application's coverage is at least 80%, **When** both application checks run, **Then** each check reports and evaluates its own result without combining coverage percentages.
+3. **Given** an application builds and passes its tests but its coverage is below 80%, **When** CI completes, **Then** its application check does not fail because of coverage, while the aggregate gate fails and reports the measured coverage.
+4. **Given** one application's coverage is below 80% and the other application's coverage is at least 80%, **When** both checks run, **Then** the gate evaluates them independently, fails overall, and displays both outcomes without combining percentages.
+5. **Given** a selected application's coverage is missing or invalid, **When** the gate evaluates the run, **Then** it reports coverage as unavailable or invalid and fails without failing the application check solely for that reason.
+6. **Given** an application was not selected, **When** the gate reports results, **Then** it includes that application as skipped with coverage not applicable; a selected check that fails, is cancelled, or unexpectedly skips blocks the gate.
+7. **Given** change classification fails, **When** the gate evaluates the run, **Then** it fails and still reports the application results available to it.
 
 ## Edge Cases
 
 - A pull request changes both application areas, so both relevant checks must run.
 - A pull request changes shared build configuration that can affect both applications, so both checks must run.
 - A pull request changes unrelated documentation or assets only, so neither application check is required.
-- A coverage result cannot be produced or interpreted; the affected application check must fail rather than report success without evaluating its minimum.
+- A selected application's coverage result cannot be produced or interpreted; the gate fails, and coverage alone does not fail the application check.
+- A selected application check is cancelled or unexpectedly skipped, or change classification fails; the gate fails rather than treating it as an intentional skip.
 - A change reaches the main branch that affects only one application; both checks still run.
 - A pull request or main-branch run fails build or unit tests; the failure must be visible and must not be presented as a passing application check.
 
@@ -73,11 +79,11 @@ A contributor or maintainer can see whether each application built and passed it
 - **FR-001**: The CI process MUST provide distinct frontend and backend application checks.
 - **FR-002**: For pull requests, CI MUST run only the application checks related to changed application areas. Changes affecting both applications or shared build configuration MUST run both checks; changes unrelated to either application or their shared build configuration MUST run neither.
 - **FR-003**: When a change is pushed to the main branch, CI MUST run both frontend and backend checks regardless of the changed application area.
-- **FR-004**: The frontend check MUST build the frontend application, run its unit tests, measure and report its code coverage, and pass only when its line coverage is at least 80%.
-- **FR-005**: The backend check MUST build the backend application, run its unit tests, measure and report its code coverage, and pass only when its line coverage is at least 80%.
-- **FR-006**: Each application's coverage MUST be measured and evaluated independently; coverage from one application MUST NOT compensate for coverage below 80% in the other.
-- **FR-007**: A build failure, unit-test failure, inability to produce a coverage result, or coverage below the application's minimum MUST result in a failing check for that application.
-- **FR-008**: Coverage results and build/test outcomes MUST be visible to contributors and maintainers in the corresponding CI run.
+- **FR-004**: The frontend check MUST build the frontend, run its unit tests, and measure and report its line coverage without failing solely because coverage is below the minimum or unavailable.
+- **FR-005**: The backend check MUST build the backend, run its unit tests, and measure and report its line coverage without failing solely because coverage is below the minimum or unavailable.
+- **FR-006**: The aggregate gate MUST evaluate each selected application's line coverage independently against 80%; one application's coverage MUST NOT compensate for the other.
+- **FR-007**: Build or unit-test failures MUST fail the affected application check. The aggregate gate MUST fail for failed, cancelled, or unexpectedly skipped selected checks; failed change classification; or selected coverage that is below 80%, missing, unreadable, malformed, or invalid. Only intentionally unselected checks may be skipped.
+- **FR-008**: Coverage and build/test outcomes MUST be visible in the corresponding CI run. The gate MUST display a table in its summary and log with a row for each application, its selection/job status, coverage and threshold outcome, including on failure.
 - **FR-009**: The feature MUST NOT deploy, publish, or otherwise release either application.
 
 ## Success Criteria *(mandatory)*
@@ -87,8 +93,8 @@ A contributor or maintainer can see whether each application built and passed it
 - **SC-001**: In pull-request scenarios affecting only frontend files, only the frontend check runs; in scenarios affecting only backend files, only the backend check runs.
 - **SC-002**: 100% of changes pushed to the main branch run both frontend and backend checks.
 - **SC-003**: Both applications build and their unit tests run in every corresponding CI check.
-- **SC-004**: Each application's reported line coverage is at least 80% for its check to pass; a result below 80% fails that application's check.
-- **SC-005**: Contributors can determine each application's build result, unit-test result, and measured coverage from its CI run.
+- **SC-004**: In all tested combinations, the gate passes only when every selected check succeeds and each selected application's valid line coverage is at least 80%; coverage alone does not fail an application check.
+- **SC-005**: Contributors can determine each application's build and unit-test result from its CI run and see both application rows, coverage and gate outcomes in the gate summary and log, including failures and intentional skips.
 - **SC-006**: No CI run created by this feature deploys or releases an application.
 
 ## Assumptions

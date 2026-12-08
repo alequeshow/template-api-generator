@@ -25,7 +25,7 @@
 
 ### Backend coverage
 
-**Decision**: Retain `coverlet.collector` and the existing runsettings/validator. Run backend tests with VSTest collector support explicitly enabled, merge generated Cobertura reports into one backend report, and validate that report at the 80% line threshold. Fail when reports are missing or contain no executable production lines. Keep coverage scoped to the existing expected production assemblies.
+**Decision**: Retain `coverlet.collector` and existing runsettings. Run tests in VSTest mode, merge Cobertura reports, and extract structurally validated coverage for the gate. The gate fails for missing reports, missing expected assemblies or no executable production lines, and enforces 80%. Keep coverage scoped to the existing expected production assemblies and preserve local validator behavior unless a reporting mode is explicitly selected.
 
 **Rationale**: The repository already references `coverlet.collector` in all three test projects, and its validator already checks the three production assemblies and a configurable minimum. Coverlet's VSTest documentation says the collector does not provide report merging or threshold validation itself and is incompatible with Microsoft Testing Platform v2; a merge and validation step is therefore needed, with VSTest mode preserved.
 
@@ -36,9 +36,9 @@
 
 ### Frontend coverage
 
-**Decision**: Add the Vitest v8 coverage provider, explicitly include first-party `.ts`/`.tsx` modules under `app/` and `src/` plus root `proxy.ts`, emit text and machine-readable coverage reports, and configure `thresholds.lines: 80`. Fail if `coverage/coverage-summary.json` is absent.
+**Decision**: Use the Vitest v8 coverage provider, explicitly include first-party `.ts`/`.tsx` modules under `app/` and `src/` plus root `proxy.ts`, and emit text and machine-readable reports. Remove the Vitest threshold and expose coverage/report status for independent enforcement by the gate; an absent or invalid summary blocks the gate, not the application job solely because of coverage.
 
-**Rationale**: Vitest documents v8 as a supported provider, supports a project-wide line threshold and report directory, and by default includes only files imported during tests. An explicit source include avoids omitting untested application modules from the project-wide denominator. The coverage provider package is not currently declared in the frontend package manifest.
+**Rationale**: Vitest supports v8 and defaults to including only files imported during tests. An explicit source include avoids omitting untested application modules. Centralizing threshold enforcement prevents a passing test run from failing solely due to coverage.
 
 **Alternatives considered**:
 - Istanbul provider: supported but not necessary for this project.
@@ -47,7 +47,7 @@
 
 ### Reporting and deployment boundary
 
-**Decision**: Keep backend and frontend coverage independent, print the result in the relevant job output/summary, and upload each machine-readable report as its own artifact. Use read-only token permissions and omit release/deploy/publish steps.
+**Decision**: Pass each application's unrounded coverage and report status as job outputs, retain separate artifacts when available, and enforce independent 80% thresholds only in `ci-gate`. The gate emits a table for both applications in its log and summary, including skipped and invalid-report states, before deciding success or failure. Use read-only token permissions and omit release/deploy/publish steps.
 
 **Rationale**: The spec requires visible, independently evaluated results and explicitly excludes deployment.
 
@@ -60,8 +60,8 @@
 - Backend test projects are `tests/Template.Api.Tests`, `tests/Template.Application.Tests`, and `tests/Template.Security.Tests`; each references `coverlet.collector` 10.1.1 and Microsoft.NET.Test.Sdk 18.12.0.
 - `tests/coverage.runsettings` emits Cobertura and includes `Template.Api`, `Template.Application`, and `Template.Security`.
 - `tests/validate-coverage.ps1` currently checks the three assemblies together, calculates line coverage, and fails below its default 80% or when the report/production lines are missing.
-- The frontend is a private Next.js 16 / React 19 app with Vitest 4 and `npm run test` currently running `vitest run`; no coverage provider is declared in `package.json` or `vitest.config.ts`.
-- The existing workflow directory does not exist. The repository has an `ApiGenerator.sln` and no root `global.json` or `Directory.*.props` at planning time.
+- The frontend is a private Next.js 16 / React 19 app with Vitest 4 and an existing v8 coverage configuration. Its current line threshold must be removed from application-level enforcement.
+- `.github/workflows/ci.yml` currently contains the classifier, application checks and gate; the gate currently checks job results but does not evaluate coverage or report a table.
 
 ## Sources
 

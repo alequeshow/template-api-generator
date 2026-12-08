@@ -17,7 +17,7 @@ The workflow itself must start for relevant pull requests so the aggregate gate 
 
 ## Application job behavior
 
-Each selected job must expose build, unit-test, and line-coverage outcomes in its job output/summary. It passes only if the application builds, all selected unit tests pass, its coverage report is generated and readable, and its own line coverage is at least 80%. It fails on build/test errors, an absent or invalid report, or coverage below 80%.
+Each selected job reports build, unit-test, and line-coverage outcomes. Build/test errors fail the application job; coverage below 80% or unavailable/invalid coverage alone does not. Setup and infrastructure errors remain visible failures. A job exposes an unrounded coverage value and explicit report status for the gate; missing or invalid reports must not be represented as valid coverage.
 
 The backend report represents the configured backend production assemblies. The frontend report covers the React application's source. Their percentages are assessed independently and must never be combined.
 
@@ -25,7 +25,9 @@ The backend report represents the configured backend production assemblies. The 
 
 - `frontend` and `backend` are separate application-level check results.
 - `ci-gate` is the stable aggregate check intended for branch protection. Skipped application jobs are acceptable only when change classification excludes them.
-- Each selected job uploads its own machine-readable coverage report. The artifact and status identify the application and workflow run.
+- The gate fails if classification fails; a selected job fails, is cancelled or unexpectedly skips; or its coverage is missing, invalid, or below 80%. It compares valid unrounded values independently and passes at exactly 80%.
+- Before returning its status, the gate writes a table to its log and job summary with frontend and backend rows, selection/job status, coverage and threshold outcome. Intentionally skipped jobs show coverage and threshold as not applicable.
+- Each selected job uploads its own machine-readable coverage report when available. Coverage-only collection or artifact absence is reported to the gate and does not by itself fail the application job.
 - No check may deploy, publish, or release either application.
 
 ## Change classification contract
