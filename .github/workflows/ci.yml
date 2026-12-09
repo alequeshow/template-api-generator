@@ -316,7 +316,8 @@ jobs:
             echo "|---|---|---|---:|---|"
             evaluate_application "Frontend" "$frontend_selected" "$FRONTEND_RESULT" "$FRONTEND_BUILD" "$FRONTEND_TEST" "$FRONTEND_COVERAGE_STATUS" "$FRONTEND_COVERAGE"
             evaluate_application "Backend" "$backend_selected" "$BACKEND_RESULT" "$BACKEND_BUILD" "$BACKEND_TEST" "$BACKEND_COVERAGE_STATUS" "$BACKEND_COVERAGE"
-          } | tee /tmp/ci-gate-table
+          } > /tmp/ci-gate-table
+          cat /tmp/ci-gate-table
 
           echo "### CI gate coverage" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"

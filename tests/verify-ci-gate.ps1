@@ -71,6 +71,55 @@ function Test-ReportingResult {
     Write-Output "PASS $Name"
 }
 
+function Test-GateResult {
+    param(
+        [string]$Name,
+        [hashtable]$Overrides,
+        [int]$ExpectedExitCode,
+        [string[]]$ExpectedRows
+    )
+
+    $settings = @{
+        CHANGES_RESULT = "success"
+        FRONTEND_SELECTED = "true"
+        BACKEND_SELECTED = "true"
+        FRONTEND_RESULT = "success"
+        BACKEND_RESULT = "success"
+        FRONTEND_BUILD = "success"
+        BACKEND_BUILD = "success"
+        FRONTEND_TEST = "success"
+        BACKEND_TEST = "success"
+        FRONTEND_COVERAGE_STATUS = "valid"
+        BACKEND_COVERAGE_STATUS = "valid"
+        FRONTEND_COVERAGE = "80"
+        BACKEND_COVERAGE = "91.29955947136564"
+    }
+    foreach ($key in $Overrides.Keys) {
+        $settings[$key] = $Overrides[$key]
+    }
+    foreach ($key in $settings.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $settings[$key])
+    }
+
+    $summaryPath = Join-Path $tempDirectory "$Name.summary"
+    $env:GITHUB_STEP_SUMMARY = $summaryPath.Replace('\', '/')
+    $output = (& bash --noprofile --norc -e -o pipefail $gateScriptPath 2>&1 | Out-String)
+    $exitCode = $LASTEXITCODE
+    $summary = (Get-Content -LiteralPath $summaryPath -Raw) -replace '[ \t]*\|[ \t]*', ' | '
+    if ($exitCode -ne $ExpectedExitCode) {
+        throw "${Name}: expected gate exit code $ExpectedExitCode, got $exitCode. Output: $output"
+    }
+    foreach ($row in $ExpectedRows) {
+        if (-not $output.Contains($row) -or -not $summary.Contains($row)) {
+            throw "${Name}: missing row '$row' in gate output or summary."
+        }
+    }
+    if ($ExpectedExitCode -ne 0 -and $output.Contains("All selected application checks and coverage thresholds passed.")) {
+        throw "${Name}: failed gate reported success."
+    }
+    Write-Output "PASS gate $Name"
+}
+
 try {
     $missing = Join-Path $tempDirectory "missing.xml"
     Test-ReportingResult -Name "missing" -ReportPath $missing -ExpectedStatus "unavailable" -ExpectedCoverage ""
@@ -97,6 +146,26 @@ try {
 
     $workflowPath = Join-Path $repositoryRoot ".github\workflows\ci.yml"
     $workflow = Get-Content -LiteralPath $workflowPath -Raw
+    $gateMatch = [regex]::Match($workflow, '(?ms)^      - name: Enforce selected application coverage\r?\n.*?^        run: \|\r?\n(?<script>(?:^          .*(?:\r?\n|$)|^\s*\r?\n)+)')
+    if (-not $gateMatch.Success) {
+        throw "Could not extract the CI gate script from ci.yml."
+    }
+    $gateScriptPath = Join-Path $tempDirectory "ci-gate.sh"
+    $gateScript = [regex]::Replace($gateMatch.Groups["script"].Value, '(?m)^ {10}', '')
+    $gateScript = $gateScript.Replace('/tmp/ci-gate-table', (Join-Path $tempDirectory "ci-gate-table").Replace('\', '/'))
+    [System.IO.File]::WriteAllText($gateScriptPath, $gateScript.Replace("`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+
+    $frontendLowRow = "Frontend | selected | success | 43.4733257661748% | Below 80%"
+    $backendPassRow = "Backend | selected | success | 91.29955947136564% | At/above 80%"
+    Test-GateResult -Name "frontend-below-threshold" -Overrides @{ FRONTEND_COVERAGE = "43.4733257661748" } -ExpectedExitCode 1 -ExpectedRows @($frontendLowRow, $backendPassRow)
+    Test-GateResult -Name "backend-below-threshold" -Overrides @{ BACKEND_COVERAGE = "79.999" } -ExpectedExitCode 1 -ExpectedRows @("Frontend | selected | success | 80% | At/above 80%", "Backend | selected | success | 79.999% | Below 80%")
+    Test-GateResult -Name "at-and-above-threshold" -Overrides @{} -ExpectedExitCode 0 -ExpectedRows @("Frontend | selected | success | 80% | At/above 80%", $backendPassRow)
+    Test-GateResult -Name "missing-coverage" -Overrides @{ FRONTEND_COVERAGE_STATUS = "unavailable"; FRONTEND_COVERAGE = "" } -ExpectedExitCode 1 -ExpectedRows @("Frontend | selected | success | unavailable | unavailable", $backendPassRow)
+    Test-GateResult -Name "selected-job-failure" -Overrides @{ FRONTEND_RESULT = "failure" } -ExpectedExitCode 1 -ExpectedRows @("Frontend | selected | failure | 80% | At/above 80%", $backendPassRow)
+    Test-GateResult -Name "unselected-job-skipped" -Overrides @{ FRONTEND_SELECTED = "false"; FRONTEND_RESULT = "skipped" } -ExpectedExitCode 0 -ExpectedRows @("Frontend | unselected | skipped | N/A | Not applicable", $backendPassRow)
+    Test-GateResult -Name "unselected-job-not-skipped" -Overrides @{ FRONTEND_SELECTED = "false" } -ExpectedExitCode 1 -ExpectedRows @("Frontend | unselected | success | N/A | Not applicable", $backendPassRow)
+    Test-GateResult -Name "classification-failed" -Overrides @{ CHANGES_RESULT = "failure" } -ExpectedExitCode 1 -ExpectedRows @("Frontend | unknown | success | unknown | Unknown selection", "Backend | unknown | success | unknown | Unknown selection")
+
     $vitestPath = Join-Path $repositoryRoot "src\Template.Frontend\Template.Frontend.React\vitest.config.ts"
     $vitest = Get-Content -LiteralPath $vitestPath -Raw
 
