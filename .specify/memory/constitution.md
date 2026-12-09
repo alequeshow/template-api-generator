@@ -5,7 +5,11 @@ Added: five core principles, project constraints, development workflow, governan
 Removed: scaffold examples and placeholders.
 Deferred: ratification date pending human review.
 -->
-# Template API Generator Constitution
+# Template API Generator Constitution (Historical)
+
+This document records the pre-split constitution and is retained for historical
+references. It is superseded by the scoped constitutions in
+`.specify/memory/constitutions/` and is not the active authority for new work.
 
 ## Core Principles
 

@@ -16,6 +16,16 @@ $ARGUMENTS
 
 You **MUST** consider the user input before proceeding (if not empty).
 
+## Scope Guard
+
+Before hooks or writes, run `python3 .specify/scripts/python/resolve_scope.py`
+and parse `SCOPE` and `CONSTITUTION_PATH`. On a missing or invalid scope, ask
+the user to select `backend`, `frontend`, or `repository` and stop until
+`<FEATURE_DIR>/.scope` is corrected. On any other error, report it and stop.
+Never default or skip governance. If a hook changes the active feature, stop
+and resolve its scope again before continuing. Implement only work in the selected scope;
+application features spanning backend and frontend require separate specs.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before implementation)**:
@@ -96,7 +106,7 @@ You **MUST** consider the user input before proceeding (if not empty).
    - **IF EXISTS**: Read data-model.md for entities and relationships
    - **IF EXISTS**: Read contracts/ for API specifications and test requirements
    - **IF EXISTS**: Read research.md for technical decisions and constraints
-   - **IF EXISTS**: Read .specify/memory/constitution.md for governance constraints
+   - **REQUIRED**: Read `CONSTITUTION_PATH` for governance constraints
    - **IF EXISTS**: Read quickstart.md for integration scenarios
 
 4. **Project Setup Verification**:

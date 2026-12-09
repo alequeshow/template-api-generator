@@ -16,6 +16,15 @@ $ARGUMENTS
 
 You **MUST** consider the user input before proceeding (if not empty).
 
+## Scope Guard
+
+Before hooks or analysis, run `python3 .specify/scripts/python/resolve_scope.py`
+and parse `SCOPE` and `CONSTITUTION_PATH`. On a missing or invalid scope, ask
+the user to select `backend`, `frontend`, or `repository` and stop until
+`<FEATURE_DIR>/.scope` is corrected. On any other error, report it and stop.
+Never default or skip governance. If a hook changes the active feature, stop
+and resolve its scope again before continuing.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before analysis)**:
@@ -60,7 +69,7 @@ Identify inconsistencies, duplications, ambiguities, and underspecified items ac
 
 **STRICTLY READ-ONLY**: Do **not** modify any files. Output a structured analysis report. Offer an optional remediation plan (user must explicitly approve before any follow-up editing commands would be invoked manually).
 
-**Constitution Authority**: The project constitution (`.specify/memory/constitution.md`) is **non-negotiable** within this analysis scope. Constitution conflicts are automatically CRITICAL and require adjustment of the spec, plan, or tasks—not dilution, reinterpretation, or silent ignoring of the principle. If a principle itself needs to change, that must occur in a separate, explicit constitution update outside `/speckit-analyze`.
+**Constitution Authority**: The selected `CONSTITUTION_PATH` is **non-negotiable** within this analysis scope. Constitution conflicts are automatically CRITICAL and require adjustment of the spec, plan, or tasks—not dilution, reinterpretation, or silent ignoring of the principle. If a principle itself needs to change, that must occur in a separate, explicit constitution update outside `/speckit-analyze`.
 
 ## Execution Steps
 
@@ -104,7 +113,7 @@ Load only the minimal necessary context from each artifact:
 
 **From constitution:**
 
-- Load `.specify/memory/constitution.md` for principle validation
+- Load `CONSTITUTION_PATH` for principle validation
 
 ### 3. Build Semantic Models
 

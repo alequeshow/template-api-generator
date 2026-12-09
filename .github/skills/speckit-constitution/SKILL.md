@@ -18,7 +18,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Scope Guard
 
-This command's own work is limited to updating the project constitution itself. Dependent templates
+This command's own work is limited to updating one selected scope constitution. Dependent templates
 and commands read the constitution at runtime and are not modified here.
 
 - Classify every part of the user input as either constitution content or a separate,
@@ -73,9 +73,15 @@ and commands read the constitution at runtime and are not modified here.
 
 ## Outline
 
-You are updating the project constitution at `.specify/memory/constitution.md`. The active
-constitution scaffold is resolved at command time from `constitution-template` through the Spec Kit
-preset/template resolution stack.
+You are updating exactly one constitution in `.specify/memory/constitutions/`.
+Determine `backend`, `frontend`, or `repository` from the user's input; otherwise
+use the current feature's `.scope`. If the scope is missing or ambiguous, ask
+the user. Run `python3 .specify/scripts/python/resolve_scope.py --scope <scope>`
+for an explicitly selected scope, or `python3 .specify/scripts/python/resolve_scope.py`
+for the active feature. Parse `SCOPE` and `CONSTITUTION_PATH`; on any error stop
+and report it. Never default to another scope or modify another scope's document.
+The active constitution scaffold is resolved at command time from
+`constitution-template` through the Spec Kit preset/template resolution stack.
 
 Follow this execution flow:
 
@@ -84,10 +90,10 @@ Follow this execution flow:
      before the core template fallback. It MUST succeed before continuing.
    - If it fails, stop and report the resolution error; do not continue with only one contributing
      template layer.
-   - If `.specify/memory/constitution.md` exists, load it as the source of current project-specific
-     values and amendments. Preserve information that is still applicable when applying the newly
-     resolved scaffold.
-   - If it does not exist, use the resolved template as the initial document.
+   - Load `CONSTITUTION_PATH` as the source of current project-specific values
+     and amendments. Preserve information that is still applicable when applying
+     the newly resolved scaffold. If the selected document is missing, stop and
+     report the error; do not silently create an ungoverned scope.
    - Do not write back to any versioned template layer.
    - Identify every placeholder token of the form `[ALL_CAPS_IDENTIFIER]`.
    **IMPORTANT**: The user might require less or more principles than the ones used in the template. If a number is specified, respect that - follow the general template. You will update the doc accordingly.
@@ -123,7 +129,7 @@ Follow this execution flow:
    - Dates ISO format YYYY-MM-DD.
    - Principles are declarative, testable, and free of vague language ("should" → replace with MUST/SHOULD rationale where appropriate).
 
-6. Write the completed constitution back to `.specify/memory/constitution.md` (overwrite).
+6. Write the completed constitution back to `CONSTITUTION_PATH` (overwrite).
 
 7. Output a final summary to the user with:
    - New version and bump rationale.
@@ -142,7 +148,7 @@ If the user supplies partial updates (e.g., only one principle revision), still 
 
 If critical info missing (e.g., ratification date truly unknown), insert `TODO(<FIELD_NAME>): explanation` and include in the Sync Impact Report under deferred items.
 
-Write only `.specify/memory/constitution.md`; do not create or modify template source files.
+Write only the selected `CONSTITUTION_PATH`; do not create or modify template source files.
 
 ## Post-Execution Checks
 
