@@ -128,6 +128,12 @@ try {
     Set-Content -LiteralPath $malformed -Value "<coverage>" -Encoding UTF8
     Test-ReportingResult -Name "malformed" -ReportPath $malformed -ExpectedStatus "invalid" -ExpectedCoverage ""
 
+    $malformedHits = Join-Path $tempDirectory "malformed-hits.xml"
+    Write-CoberturaReport -Path $malformedHits -TotalLines 1 -CoveredLines 1
+    $malformedHitsContent = (Get-Content -LiteralPath $malformedHits -Raw).Replace('hits="1"', 'hits="not-a-number"')
+    Set-Content -LiteralPath $malformedHits -Value $malformedHitsContent -Encoding UTF8
+    Test-ReportingResult -Name "malformed-hits" -ReportPath $malformedHits -ExpectedStatus "invalid" -ExpectedCoverage ""
+
     $below = Join-Path $tempDirectory "below.xml"
     Write-CoberturaReport -Path $below -TotalLines 100 -CoveredLines 79
     Test-ReportingResult -Name "below-80" -ReportPath $below -ExpectedStatus "valid" -ExpectedCoverage "*"

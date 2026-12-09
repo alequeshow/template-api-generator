@@ -69,7 +69,7 @@ if (($foundAssemblies -join ",") -ne (($expectedAssemblies | Sort-Object) -join 
 
 $lines = @($packages | ForEach-Object {
     $_.classes.class | ForEach-Object { $_.lines.line }
-})
+} | Where-Object { $null -ne $_ })
 if ($lines.Count -eq 0) {
     if ($ReportingMode) {
         Write-ReportResult -Status "invalid" -GitHubOutput $GitHubOutput
@@ -78,7 +78,19 @@ if ($lines.Count -eq 0) {
     throw "The coverage report contains no executable production lines."
 }
 
-$coveredLines = @($lines | Where-Object { [int]$_.hits -gt 0 }).Count
+$invalidHits = @($lines | Where-Object {
+    $parsedHits = 0
+    -not [long]::TryParse([string]$_.hits, [ref]$parsedHits)
+})
+if ($invalidHits.Count -gt 0) {
+    if ($ReportingMode) {
+        Write-ReportResult -Status "invalid" -GitHubOutput $GitHubOutput
+        exit 0
+    }
+    throw "The coverage report contains a nonnumeric or out-of-range line hit count."
+}
+
+$coveredLines = @($lines | Where-Object { [long]$_.hits -gt 0 }).Count
 $script:CoveredLines = $coveredLines
 $script:TotalLines = $lines.Count
 $coverage = 100 * $coveredLines / $lines.Count
