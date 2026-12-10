@@ -35,6 +35,23 @@ and commands read the constitution at runtime and are not modified here.
   as `/speckit-specify`, without invoking it.
 - If there are no non-governance intents, omit the `Next Actions` section.
 
+## Scope Preflight
+
+Before checking or invoking any extension hooks, determine the intended scope:
+- Use an explicit `backend`, `frontend`, or `repository` scope from the user's input.
+- Otherwise use the active feature's `.scope`. If it is missing or ambiguous, ask
+  the user before running hooks.
+- Run `python3 .specify/scripts/python/resolve_scope.py --scope <scope>` when the
+  user selected a scope explicitly; otherwise run
+  `python3 .specify/scripts/python/resolve_scope.py` for the active feature. Parse
+  `SCOPE` and `CONSTITUTION_PATH`; on any error stop and report it.
+
+Keep the resolved scope and constitution path for the Outline. After each
+mandatory pre-hook completes, run the same resolver invocation again and refresh
+both values before proceeding. This ensures hooks that change the active feature
+cannot leave the command using a stale or unvalidated scope. Stop if resolution
+fails.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before constitution update)**:
@@ -69,17 +86,15 @@ and commands read the constitution at runtime and are not modified here.
     Wait for the result of the hook command before proceeding to the Outline.
     ```
     After emitting the block above you MUST actually invoke the hook and wait for it to finish before continuing. Run it the same way you would run the command yourself in this agent/session (the invocation may differ from the literal `{command}` id shown above, e.g. a skills-mode agent runs it as `/skill:speckit-...` or `$speckit-...`). Emitting the block alone does not run the hook.
+    After it completes, re-run the scope resolver as described in Scope Preflight
+    before proceeding.
 - If no hooks are registered or `.specify/extensions.yml` does not exist, skip silently
 
 ## Outline
 
 You are updating exactly one constitution in `.specify/memory/constitutions/`.
-Determine `backend`, `frontend`, or `repository` from the user's input; otherwise
-use the current feature's `.scope`. If the scope is missing or ambiguous, ask
-the user. Run `python3 .specify/scripts/python/resolve_scope.py --scope <scope>`
-for an explicitly selected scope, or `python3 .specify/scripts/python/resolve_scope.py`
-for the active feature. Parse `SCOPE` and `CONSTITUTION_PATH`; on any error stop
-and report it. Never default to another scope or modify another scope's document.
+Use the scope and constitution path resolved during Scope Preflight. Never default
+to another scope or modify another scope's document.
 The active constitution scaffold is resolved at command time from
 `constitution-template` through the Spec Kit preset/template resolution stack.
 

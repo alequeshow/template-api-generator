@@ -31,7 +31,8 @@
 
 ## Notes
 
-- Reviewed against the feature description and `.specify/memory/constitution.md`.
+- Reviewed against the feature description and
+  `.specify/memory/constitutions/backend.md`.
 - The .NET 10 target is the requested outcome, not a prescribed implementation approach; the specification does not dictate code structure or tooling.
 - Active backend guidance is in scope; historical references and frontend applications are explicitly out of scope.
 - Requirements and success criteria are testable, with measurable project/test coverage outcomes and a defined zero-change frontend boundary.

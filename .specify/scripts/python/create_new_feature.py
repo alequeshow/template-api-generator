@@ -72,7 +72,8 @@ def _persistence_assignments(
 
 def _usage(argv0: str) -> str:
     return (
-        f"Usage: {argv0} [--json] [--dry-run] [--allow-existing-branch] "
+        f"Usage: {argv0} --scope <backend|frontend|repository> [--json] "
+        "[--dry-run] [--allow-existing-branch] "
         "[--short-name <name>] [--number N] [--timestamp] <feature_description>"
     )
 
@@ -81,6 +82,7 @@ def _help_text(argv0: str) -> str:
     return f"""{_usage(argv0)}
 
 Options:
+  --scope <scope>     Required: backend, frontend, or repository
   --json              Output in JSON format
   --dry-run           Compute feature name and paths without creating directories or files
   --allow-existing-branch  Reuse an existing feature directory if it already exists
@@ -90,14 +92,15 @@ Options:
   --help, -h          Show this help message
 
 Examples:
-  {argv0} 'Add user authentication system' --short-name 'user-auth'
-  {argv0} 'Implement OAuth2 integration for API' --number 5
-  {argv0} --timestamp --short-name 'user-auth' 'Add user authentication'
+  {argv0} --scope backend 'Add user authentication system' --short-name 'user-auth'
+  {argv0} --scope backend 'Implement OAuth2 integration for API' --number 5
+  {argv0} --scope repository --timestamp --short-name 'user-auth' 'Add user authentication'
 """
 
 
 @dataclass(frozen=True)
 class Args:
+    scope: str = ""
     json_mode: bool = False
     dry_run: bool = False
     allow_existing: bool = False
@@ -108,6 +111,7 @@ class Args:
 
 
 def _parse_args(argv: list[str], argv0: str) -> Args:
+    scope = ""
     json_mode = False
     dry_run = False
     allow_existing = False
@@ -125,12 +129,14 @@ def _parse_args(argv: list[str], argv0: str) -> Args:
             dry_run = True
         elif arg == "--allow-existing-branch":
             allow_existing = True
-        elif arg in {"--short-name", "--number"}:
+        elif arg in {"--scope", "--short-name", "--number"}:
             if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
                 print(f"Error: {arg} requires a value", file=sys.stderr)
                 raise SystemExit(1)
             i += 1
-            if arg == "--short-name":
+            if arg == "--scope":
+                scope = argv[i]
+            elif arg == "--short-name":
                 short_name = argv[i]
             else:
                 branch_number = argv[i]
@@ -154,7 +160,21 @@ def _parse_args(argv: list[str], argv0: str) -> Args:
             print(_usage(argv0), file=sys.stderr)
         raise SystemExit(1)
 
+    if not scope:
+        print(
+            "Error: --scope is required; choose backend, frontend, or repository",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    if scope not in {"backend", "frontend", "repository"}:
+        print(
+            f"Error: Invalid --scope {scope!r}; choose backend, frontend, or repository",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
     return Args(
+        scope=scope,
         json_mode=json_mode,
         dry_run=dry_run,
         allow_existing=allow_existing,
@@ -390,6 +410,21 @@ def main(argv: list[str] | None = None) -> int:
                 )
             return 1
 
+        scope_file = feature_dir / ".scope"
+        if scope_file.is_file():
+            try:
+                existing_scope = scope_file.read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeError) as exc:
+                print(f"Error: Cannot read feature scope {scope_file}: {exc}", file=sys.stderr)
+                return 1
+            if existing_scope != args.scope:
+                print(
+                    f"Error: Feature '{feature_dir}' is already scoped as "
+                    f"'{existing_scope}', not '{args.scope}'",
+                    file=sys.stderr,
+                )
+                return 1
+
         template_content = None
         needs_spec = not spec_file.is_file()
         if needs_spec:
@@ -402,6 +437,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
 
         feature_dir.mkdir(parents=True, exist_ok=True)
+
+        if not scope_file.exists():
+            try:
+                scope_file.write_text(f"{args.scope}\n", encoding="utf-8")
+            except OSError as exc:
+                print(f"Error: Cannot write feature scope {scope_file}: {exc}", file=sys.stderr)
+                return 1
 
         if needs_spec:
             if template_content is not None:
