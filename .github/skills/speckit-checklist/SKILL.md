@@ -46,6 +46,15 @@ $ARGUMENTS
 
 You **MUST** consider the user input before proceeding (if not empty).
 
+## Scope Guard
+
+Before hooks or writes, run `python3 .specify/scripts/python/resolve_scope.py`
+and parse `SCOPE` and `CONSTITUTION_PATH`. On a missing or invalid scope, ask
+the user to select `backend`, `frontend`, or `repository` and stop until
+`<FEATURE_DIR>/.scope` is corrected. On any other error, report it and stop.
+Never default or skip governance. If a hook changes the active feature, stop
+and resolve its scope again before continuing.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before checklist generation)**:
@@ -88,7 +97,7 @@ You **MUST** consider the user input before proceeding (if not empty).
    - All file paths must be absolute.
    - For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
 
-2. **IF EXISTS**: Load `.specify/memory/constitution.md` for project principles and governance constraints.
+2. Load `CONSTITUTION_PATH` for project principles and governance constraints.
 
 3. **Clarify intent (dynamic)**: Derive up to THREE initial contextual clarifying questions (no pre-baked catalog). They MUST:
    - Be generated from the user's phrasing + extracted signals from spec/plan/tasks

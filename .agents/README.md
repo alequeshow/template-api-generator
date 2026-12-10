@@ -12,7 +12,7 @@ Welcome to the `.agents` knowledge and capabilities center for the **Template AP
 | **Project Generation Skill** | [`skills/generate-project/SKILL.md`](./skills/generate-project/SKILL.md) | Skill for scaffolding a new domain solution based on the template, handling local development files, solution files, namespace substitutions, and solution orchestration. |
 | **Schema Mapper Skill** | [`skills/schema-mapper/SKILL.md`](./skills/schema-mapper/SKILL.md) | Skill defining the exact layer-by-layer translation rules and code templates for turning a JSON schema into Model, Contract, Handlers, API endpoints, and React components/BFF routes. |
 | **MonsterAdmin Compliance Skill** | [`skills/monsteradmin-compliance/SKILL.md`](./skills/monsteradmin-compliance/SKILL.md) | Skill for implementing and reviewing UI components in `Template.Frontend.React` to ensure visual and behavioral parity with MonsterAdmin templates. |
-| **Project Constitution** | [`../.specify/memory/constitution.md`](../.specify/memory/constitution.md) | Feature-development principles and review expectations for Spec Kit. |
+| **Scoped Constitutions** | [`backend`](../.specify/memory/constitutions/backend.md), [`frontend`](../.specify/memory/constitutions/frontend.md), [`repository`](../.specify/memory/constitutions/repository.md) | Scope-specific feature-development principles and review expectations for Spec Kit. |
 
 ---
 
@@ -35,8 +35,13 @@ Welcome to the `.agents` knowledge and capabilities center for the **Template AP
 ## Spec-driven feature development
 
 This repository uses [Spec Kit](https://github.com/github/spec-kit) for future
-features, not to retroactively specify the application. Review the project
-constitution and continue to apply the existing project skills. The setup uses
+features, not to retroactively specify the application. Each feature has exactly
+one `.scope`: `backend`, `frontend`, or `repository`. Review that scope's
+constitution and continue to apply the existing project skills. Repository scope
+covers shared tooling, documentation, CI, and generator work; application work
+affecting both backend and frontend uses separate specs, without requiring links
+or dependencies between them. Missing or invalid scope must be corrected before
+continuing. The setup uses
 Copilot skills and Python scripts; the generated `.specify/init-options.json`
 records the installed Spec Kit version and options. To install that version
 with uv when needed, use `uv tool install specify-cli==1.0.8`. Python 3.11+
@@ -73,4 +78,4 @@ is recorded in local `.specify/feature.json`; changing Git branches alone does
 not switch it. No Spec Kit Git extension or feature-branch convention is
 required by this setup. Record applicable validation commands, results, and
 any omissions in the existing pull request template; see the frontend README
-for its available checks. These are review checks, not automated CI gates.
+for its available checks.

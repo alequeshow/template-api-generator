@@ -18,7 +18,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Scope Guard
 
-This command's own work is limited to updating the project constitution itself. Dependent templates
+This command's own work is limited to updating one selected scope constitution. Dependent templates
 and commands read the constitution at runtime and are not modified here.
 
 - Classify every part of the user input as either constitution content or a separate,
@@ -34,6 +34,23 @@ and commands read the constitution at runtime and are not modified here.
   intent. List the original intent and suggest the appropriate follow-up Spec Kit command, such
   as `/speckit-specify`, without invoking it.
 - If there are no non-governance intents, omit the `Next Actions` section.
+
+## Scope Preflight
+
+Before checking or invoking any extension hooks, determine the intended scope:
+- Use an explicit `backend`, `frontend`, or `repository` scope from the user's input.
+- Otherwise use the active feature's `.scope`. If it is missing or ambiguous, ask
+  the user before running hooks.
+- Run `python3 .specify/scripts/python/resolve_scope.py --scope <scope>` when the
+  user selected a scope explicitly; otherwise run
+  `python3 .specify/scripts/python/resolve_scope.py` for the active feature. Parse
+  `SCOPE` and `CONSTITUTION_PATH`; on any error stop and report it.
+
+Keep the resolved scope and constitution path for the Outline. After each
+mandatory pre-hook completes, run the same resolver invocation again and refresh
+both values before proceeding. This ensures hooks that change the active feature
+cannot leave the command using a stale or unvalidated scope. Stop if resolution
+fails.
 
 ## Pre-Execution Checks
 
@@ -69,13 +86,17 @@ and commands read the constitution at runtime and are not modified here.
     Wait for the result of the hook command before proceeding to the Outline.
     ```
     After emitting the block above you MUST actually invoke the hook and wait for it to finish before continuing. Run it the same way you would run the command yourself in this agent/session (the invocation may differ from the literal `{command}` id shown above, e.g. a skills-mode agent runs it as `/skill:speckit-...` or `$speckit-...`). Emitting the block alone does not run the hook.
+    After it completes, re-run the scope resolver as described in Scope Preflight
+    before proceeding.
 - If no hooks are registered or `.specify/extensions.yml` does not exist, skip silently
 
 ## Outline
 
-You are updating the project constitution at `.specify/memory/constitution.md`. The active
-constitution scaffold is resolved at command time from `constitution-template` through the Spec Kit
-preset/template resolution stack.
+You are updating exactly one constitution in `.specify/memory/constitutions/`.
+Use the scope and constitution path resolved during Scope Preflight. Never default
+to another scope or modify another scope's document.
+The active constitution scaffold is resolved at command time from
+`constitution-template` through the Spec Kit preset/template resolution stack.
 
 Follow this execution flow:
 
@@ -84,10 +105,10 @@ Follow this execution flow:
      before the core template fallback. It MUST succeed before continuing.
    - If it fails, stop and report the resolution error; do not continue with only one contributing
      template layer.
-   - If `.specify/memory/constitution.md` exists, load it as the source of current project-specific
-     values and amendments. Preserve information that is still applicable when applying the newly
-     resolved scaffold.
-   - If it does not exist, use the resolved template as the initial document.
+   - Load `CONSTITUTION_PATH` as the source of current project-specific values
+     and amendments. Preserve information that is still applicable when applying
+     the newly resolved scaffold. If the selected document is missing, stop and
+     report the error; do not silently create an ungoverned scope.
    - Do not write back to any versioned template layer.
    - Identify every placeholder token of the form `[ALL_CAPS_IDENTIFIER]`.
    **IMPORTANT**: The user might require less or more principles than the ones used in the template. If a number is specified, respect that - follow the general template. You will update the doc accordingly.
@@ -123,7 +144,7 @@ Follow this execution flow:
    - Dates ISO format YYYY-MM-DD.
    - Principles are declarative, testable, and free of vague language ("should" → replace with MUST/SHOULD rationale where appropriate).
 
-6. Write the completed constitution back to `.specify/memory/constitution.md` (overwrite).
+6. Write the completed constitution back to `CONSTITUTION_PATH` (overwrite).
 
 7. Output a final summary to the user with:
    - New version and bump rationale.
@@ -142,7 +163,7 @@ If the user supplies partial updates (e.g., only one principle revision), still 
 
 If critical info missing (e.g., ratification date truly unknown), insert `TODO(<FIELD_NAME>): explanation` and include in the Sync Impact Report under deferred items.
 
-Write only `.specify/memory/constitution.md`; do not create or modify template source files.
+Write only the selected `CONSTITUTION_PATH`; do not create or modify template source files.
 
 ## Post-Execution Checks
 

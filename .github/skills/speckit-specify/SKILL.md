@@ -16,6 +16,22 @@ $ARGUMENTS
 
 You **MUST** consider the user input before proceeding (if not empty).
 
+## Scope and Phase Guard
+
+Select exactly one scope: `backend` for backend and contract work, `frontend` for
+frontend UI/UX work, or `repository` for shared tooling, documentation, CI, and
+generator work. Take it from the user's input or infer it when unambiguous;
+otherwise ask. A full-stack application feature requires separate backend and
+frontend specifications, without requiring links or dependencies between them.
+Repository scope MUST NOT be used to combine application features.
+
+Before any hooks or writes, run
+`python3 .specify/scripts/python/resolve_scope.py --scope <scope>` and parse
+`SCOPE` and `CONSTITUTION_PATH`. On error, stop and report it; never default
+to another scope. This command writes only under the feature directory and
+`.specify/feature.json`, except for explicitly configured extension hooks.
+Do not implement the feature.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before specification)**:
@@ -91,10 +107,14 @@ Given that feature description, do this:
       - If `branch_numbering` was used (and `feature_numbering` was absent), emit a one-line warning: "⚠️ `branch_numbering` in init-options.json is deprecated. Rename to `feature_numbering`."
 
    **Create the directory and spec file**:
+   - If the directory already has `.scope`, read it and stop if it does not
+     match `SCOPE`; never silently reclassify an existing feature.
    - `mkdir -p SPECIFY_FEATURE_DIRECTORY`
    - Resolve the active `spec-template` through the Spec Kit preset/template resolution stack (equivalent to `specify preset resolve spec-template`)
    - Copy the resolved `spec-template` file to `SPECIFY_FEATURE_DIRECTORY/spec.md` as the starting point
    - Set `SPEC_FILE` to `SPECIFY_FEATURE_DIRECTORY/spec.md`
+   - Write `SCOPE` as the only value in `SPECIFY_FEATURE_DIRECTORY/.scope` if
+     the file does not already exist.
    - Persist the resolved path to `.specify/feature.json`:
      ```json
      {
@@ -111,7 +131,7 @@ Given that feature description, do this:
 
 4. Load the resolved active `spec-template` file to understand required sections.
 
-5. **IF EXISTS**: Load `.specify/memory/constitution.md` for project principles and governance constraints.
+5. Load `CONSTITUTION_PATH` for project principles and governance constraints.
 
 6. Follow this execution flow:
     1. Parse user description from arguments

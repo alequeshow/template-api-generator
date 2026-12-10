@@ -16,6 +16,15 @@ $ARGUMENTS
 
 You **MUST** consider the user input before proceeding (if not empty).
 
+## Scope Guard
+
+Before hooks or writes, run `python3 .specify/scripts/python/resolve_scope.py`
+and parse `SCOPE` and `CONSTITUTION_PATH`. On a missing or invalid scope, ask
+the user to select `backend`, `frontend`, or `repository` and stop until
+`<FEATURE_DIR>/.scope` is corrected. On any other error, report it and stop.
+Never default or skip governance. If a hook changes the active feature, stop
+and resolve its scope again before continuing.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before convergence)**:
@@ -85,10 +94,10 @@ of the code relative to the feature's artifacts — no git, no branch comparison
 When the codebase already satisfies everything, the command MUST leave `tasks.md`
 **byte-for-byte unchanged** (no empty Convergence header) and report a clean result.
 
-**Constitution Authority**: The project constitution (`.specify/memory/constitution.md`) is
+**Constitution Authority**: The selected constitution (`CONSTITUTION_PATH`) is
 **non-negotiable**. Code that violates a MUST principle is the highest-severity finding and
 produces a corresponding remediation task. If the constitution is an unfilled template,
-skip constitution checks gracefully rather than failing.
+stop and report that governance must be completed.
 
 ## Execution Steps
 
@@ -99,7 +108,7 @@ Run `python3 .specify/scripts/python/check_prerequisites.py --json --require-spe
 - SPEC = FEATURE_DIR/spec.md
 - PLAN = FEATURE_DIR/plan.md
 - TASKS = FEATURE_DIR/tasks.md
-- CONSTITUTION = `.specify/memory/constitution.md` (if present)
+- CONSTITUTION = `CONSTITUTION_PATH`
 If `spec.md`, `plan.md`, or `tasks.md` is missing, STOP with a clear, actionable message naming the
 prerequisite command to run (`/speckit-specify` for a missing spec, `/speckit-plan` for a missing plan,
 `/speckit-tasks` for missing tasks). Do not produce partial output.
@@ -129,7 +138,7 @@ Load only the minimal necessary context from each artifact:
 - Task IDs (to compute the next ID and next phase number)
 - Descriptions, phase grouping, and referenced file paths
 
-**From constitution (if not an unfilled template):**
+**From constitution:**
 
 - Principle names and MUST/SHOULD normative statements
 

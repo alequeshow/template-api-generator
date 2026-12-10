@@ -16,6 +16,17 @@ $ARGUMENTS
 
 You **MUST** consider the user input before proceeding (if not empty).
 
+## Scope and Phase Guard
+
+Before hooks or writes, run `python3 .specify/scripts/python/resolve_scope.py`
+and parse `SCOPE` and `CONSTITUTION_PATH`. On a missing or invalid scope, ask
+the user to select `backend`, `frontend`, or `repository` and stop until
+`<FEATURE_DIR>/.scope` is corrected. On any other error, report it and stop.
+Never default or skip governance. If a hook changes the active feature, stop
+and resolve its scope again before continuing. Task generation writes only under the feature
+directory and `.specify/feature.json`, except for configured extension hooks;
+do not implement the feature.
+
 ## Pre-Execution Checks
 
 **Check for extension hooks (before tasks generation)**:
@@ -59,7 +70,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 2. **Load design documents**: Read from FEATURE_DIR:
    - **Required**: plan.md (tech stack, libraries, structure), spec.md (user stories with priorities)
    - **Optional**: data-model.md (entities), contracts/ (interface contracts), research.md (decisions), quickstart.md (test scenarios)
-   - **IF EXISTS**: Load `.specify/memory/constitution.md` for project principles and governance constraints
+   - Load `CONSTITUTION_PATH` for project principles and governance constraints
    - Note: Not all projects have all documents. Generate tasks based on what's available.
 
 3. **Execute task generation workflow**:

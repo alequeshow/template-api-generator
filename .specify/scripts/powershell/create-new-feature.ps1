@@ -2,6 +2,7 @@
 # Create a new feature
 [CmdletBinding()]
 param(
+    [string]$Scope = '',
     [switch]$Json,
     [switch]$AllowExistingBranch,
     [switch]$DryRun,
@@ -18,9 +19,10 @@ $maxBranchLength = 244
 
 # Show help if requested
 if ($Help) {
-    Write-Host "Usage: ./create-new-feature.ps1 [-Json] [-DryRun] [-AllowExistingBranch] [-ShortName <name>] [-Number N] [-Timestamp] <feature description>"
+    Write-Host "Usage: ./create-new-feature.ps1 -Scope <backend|frontend|repository> [-Json] [-DryRun] [-AllowExistingBranch] [-ShortName <name>] [-Number N] [-Timestamp] <feature description>"
     Write-Host ""
     Write-Host "Options:"
+    Write-Host "  -Scope <scope>      Required: backend, frontend, or repository"
     Write-Host "  -Json               Output in JSON format"
     Write-Host "  -DryRun             Compute feature name and paths without creating directories or files"
     Write-Host "  -AllowExistingBranch  Reuse an existing feature directory if it already exists"
@@ -47,6 +49,15 @@ $featureDesc = ($FeatureDescription -join ' ').Trim()
 # Validate description is not empty after trimming (e.g., user passed only whitespace)
 if ([string]::IsNullOrWhiteSpace($featureDesc)) {
     Write-Error "Error: Feature description cannot be empty or contain only whitespace"
+    exit 1
+}
+
+if (-not $Scope) {
+    Write-Error "Error: -Scope is required; choose backend, frontend, or repository"
+    exit 1
+}
+if ($Scope -notin @('backend', 'frontend', 'repository')) {
+    Write-Error "Error: Invalid -Scope '$Scope'; choose backend, frontend, or repository"
     exit 1
 }
 
@@ -275,6 +286,20 @@ if (-not $DryRun) {
         exit 1
     }
 
+    $scopeFile = Join-Path $featureDir '.scope'
+    if (Test-Path -LiteralPath $scopeFile -PathType Leaf) {
+        try {
+            $existingScope = [System.IO.File]::ReadAllText($scopeFile, [System.Text.Encoding]::UTF8).Trim()
+        } catch {
+            Write-Error "Error: Cannot read feature scope '$scopeFile': $($_.Exception.Message)"
+            exit 1
+        }
+        if ($existingScope -ne $Scope) {
+            Write-Error "Error: Feature '$featureDir' is already scoped as '$existingScope', not '$Scope'"
+            exit 1
+        }
+    }
+
     $needsSpec = -not (Test-Path -PathType Leaf $specFile)
     $content = $null
     if ($needsSpec) {
@@ -282,6 +307,16 @@ if (-not $DryRun) {
     }
 
     New-Item -ItemType Directory -Path $featureDir -Force | Out-Null
+
+    if (-not (Test-Path -LiteralPath $scopeFile -PathType Leaf)) {
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        try {
+            [System.IO.File]::WriteAllText($scopeFile, "$Scope`n", $utf8NoBom)
+        } catch {
+            Write-Error "Error: Cannot write feature scope '$scopeFile': $($_.Exception.Message)"
+            exit 1
+        }
+    }
 
     if ($needsSpec) {
         if ($null -ne $content) {
