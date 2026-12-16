@@ -11,7 +11,7 @@
 From the repository root:
 
 ```powershell
-dotnet test tests/Template.Application.Tests/Template.Application.Tests.csproj --filter "FullyQualifiedName~UserValidatorTests"
+dotnet test tests/Template.Application.Tests/Template.Application.Tests.csproj --filter "FullyQualifiedName~UserValidatorTests|FullyQualifiedName~UserIdentifierTests"
 ```
 
 ## Validation scenarios
@@ -37,7 +37,8 @@ dotnet test tests/Template.Application.Tests/Template.Application.Tests.csproj -
 
 5. **Existing registration behavior**
    - Run `UserValidatorTests` and verify valid email-shaped identifiers do not produce `InvalidUserId`.
-   - Verify duplicate and update behavior remains unchanged.
+   - Verify a registration is rejected when its identifier matches another user's email or its email matches another user's identifier.
+   - Verify email updates reject another user's identifier but allow the account's own identifier and email to match.
 
 ## Full backend check
 
