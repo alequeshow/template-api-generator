@@ -70,4 +70,18 @@ describe("POST /api/bff/auth/register", () => {
       message: "Registration could not be completed. Please try again later.",
     });
   });
+
+  it("uses the safe fallback for non-JSON backend errors", async () => {
+    callBackendMock.mockResolvedValueOnce(new Response(
+      "<html><body>Internal infrastructure details</body></html>",
+      { status: 500, headers: { "content-type": "text/html" } },
+    ));
+
+    const response = await POST(request({ csrf: true, body: {} }));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      message: "Registration could not be completed. Please try again later.",
+    });
+  });
 });

@@ -20,8 +20,7 @@ function readableBackendMessage(body: string) {
     ].filter((message): message is string => Boolean(message?.trim()));
     return messages.join(" ") || null;
   } catch {
-    const text = body.trim();
-    return text.length > 0 && text.length <= 500 ? text : null;
+    return null;
   }
 }
 

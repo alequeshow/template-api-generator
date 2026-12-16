@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const nameWordPattern = /^[A-Za-z\s'’-]+$/;
+const nameWordPattern = /^[A-Za-z\s'-]+$/;
 
 function getNameParts(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -17,8 +17,12 @@ export const registrationFormSchema = z
       .string()
       .superRefine((value, context) => {
         const { words, firstName, lastName } = getNameParts(value);
-        if (words.length < 2) {
+        if (words.length === 0) {
           context.addIssue({ code: "custom", message: "Name is required" });
+          return;
+        }
+        if (words.length < 2) {
+          context.addIssue({ code: "custom", message: "Enter your first and last name" });
           return;
         }
         for (const part of [firstName, lastName]) {

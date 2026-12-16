@@ -100,7 +100,7 @@ The existing CSRF validation, BFF utilities, `ToastProvider`, error modal, and a
 
 ### Tests for User Story 4
 
-- [X] T017 [P] [US4] Add responsive viewport, keyboard-navigation, and reference-to-React visual comparison coverage for login and registration in `src/Template.Frontend/Template.Frontend.React/tests/e2e/auth-layout.spec.ts`; create a versioned visual fixture or manifest under `src/Template.Frontend/Template.Frontend.React/tests/e2e/fixtures/` identifying the local reference, viewports, interaction states, approved baselines, and documented dynamic masks.
+- [ ] T017 [P] [US4] Add responsive viewport, keyboard-navigation, and reference-to-React visual comparison coverage for login and registration in `src/Template.Frontend/Template.Frontend.React/tests/e2e/auth-layout.spec.ts`; create a versioned visual fixture or manifest under `src/Template.Frontend/Template.Frontend.React/tests/e2e/fixtures/` identifying the local reference, viewports, interaction states, approved baselines, and documented dynamic masks.
 
 ### Implementation for User Story 4
 

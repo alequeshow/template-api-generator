@@ -103,4 +103,17 @@ describe("CreateAccountForm", () => {
     await user.type(screen.getByLabelText("Confirm Password"), "password");
     await waitFor(() => expect(screen.queryByText("Passwords must match")).not.toBeInTheDocument());
   });
+
+  it("distinguishes a missing name from a one-word name", async () => {
+    const user = userEvent.setup();
+    render(<CreateAccountForm />);
+
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("Name is required")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Name"), "Ada");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("Enter your first and last name")).toBeInTheDocument();
+    expect(screen.queryByText("Name is required")).not.toBeInTheDocument();
+  });
 });

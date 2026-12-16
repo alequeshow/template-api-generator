@@ -74,10 +74,21 @@ Expected outcome: all applicable checks pass. Record any unavailable checks and 
 
 ### Visual evidence status
 
-The local MonsterAdmin reference page was inspected. No approved React-versus-reference auth baselines or reference screenshots were available, so no 2% differing-pixel result can be reported and MonsterAdmin auth compliance is not claimed. A versioned manifest exists at `tests/e2e/fixtures/auth-layout.visual.json`; it records the reference, viewports, interaction states, threshold, and unavailable baselines.
+The local MonsterAdmin reference page was inspected. No approved React-versus-reference auth baselines or reference screenshots were available, so no 2% differing-pixel result can be reported and MonsterAdmin auth compliance is not claimed. T017 and T022 remain incomplete until the reference comparison and approved baselines are available. A versioned manifest exists at `tests/e2e/fixtures/auth-layout.visual.json`; it records the reference, viewports, interaction states, threshold, and unavailable baselines.
 
 ### Security and backend compatibility
 
 The browser security test used synthetic credentials and reviewed browser storage and client console output. No synthetic password was found in local storage, session storage, or console messages.
 
 Real-service registration and manual sign-in remain unavailable in this frontend-only run. The current backend validator is known to reject email-shaped `UserIdentifier` values, and no external backend owner or tracking reference was provided. T025 remains a release gate.
+
+### PR review follow-up verification
+
+From `src/Template.Frontend/Template.Frontend.React`:
+
+- `npm run test -- tests/unit/app/api/auth-register.test.ts tests/unit/features/auth/CreateAccountForm.test.tsx tests/unit/features/auth/registrationFormSchema.test.ts`: PASS, 3 files and 10 tests.
+- `npm run test:e2e -- tests/e2e/create-account.spec.ts tests/e2e/auth-layout.spec.ts --workers=1`: PASS, 7 tests. The create-account flow passed without a pre-seeded CSRF cookie; the test observed the page-issued cookie and CSRF header.
+- `npm run lint`: PASS.
+- `npm run typecheck`: PASS.
+
+These checks do not complete T017/T022: approved reference screenshots and a reference-to-React image comparison are still unavailable.

@@ -1822,7 +1822,7 @@
   width: min(920px, calc(100vw - 3rem));
   min-height: 520px;
   display: grid;
-  grid-template-columns: minmax(340px, 43%) minmax(0, 57%);
+  grid-template-columns: minmax(0, 57%) minmax(340px, 43%);
   background: var(--sa-surface);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--sa-radius-xl);
@@ -1886,7 +1886,7 @@
 @media (max-width: 1024px) {
   .sa-auth-card {
     width: min(760px, calc(100vw - 2rem));
-    grid-template-columns: minmax(320px, 48%) minmax(0, 52%);
+    grid-template-columns: minmax(0, 52%) minmax(320px, 48%);
   }
 }
 

@@ -1,21 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 test("completes the mocked create-account journey and requires manual sign-in", async ({ context, page }) => {
-  await context.addCookies([
-    {
-      name: "tg_csrf_token",
-      value: "csrf-token",
-      domain: "127.0.0.1",
-      path: "/",
-      httpOnly: false,
-      secure: false,
-      sameSite: "Lax",
-    },
-  ]);
-
   let registrationRequests = 0;
+  let csrfHeader: string | undefined;
   await context.route(/\/api\/bff\/auth\/register$/, async (route) => {
     registrationRequests += 1;
+    csrfHeader = route.request().headers()["x-csrf-token"];
     await route.fulfill({
       status: 201,
       contentType: "application/json",
@@ -24,6 +14,11 @@ test("completes the mocked create-account journey and requires manual sign-in", 
   });
 
   await page.goto("/login");
+  const csrfToken = await page.evaluate(() => {
+    const cookie = document.cookie.split("; ").find((value) => value.startsWith("tg_csrf_token="));
+    return cookie?.slice("tg_csrf_token=".length);
+  });
+  expect(csrfToken).toBeTruthy();
   await expect(page.getByRole("heading", { name: "Template.Frontend.React" })).toBeVisible();
   await page.getByRole("link", { name: "Register here" }).click();
   await expect(page).toHaveURL(/\/register$/);
@@ -36,23 +31,12 @@ test("completes the mocked create-account journey and requires manual sign-in", 
 
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator(".sa-toast[data-severity='success']")).toBeVisible();
-  expect(registrationRequests).toBeLessThanOrEqual(1);
+  expect(registrationRequests).toBe(1);
+  expect(csrfHeader).toBe(csrfToken);
   await expect(page.getByRole("heading", { name: "Template.Frontend.React" })).toBeVisible();
 });
 
 test("return link stays disabled while registration is pending and works after failure", async ({ context, page }) => {
-  await context.addCookies([
-    {
-      name: "tg_csrf_token",
-      value: "csrf-token",
-      domain: "127.0.0.1",
-      path: "/",
-      httpOnly: false,
-      secure: false,
-      sameSite: "Lax",
-    },
-  ]);
-
   let releaseRequest: () => void = () => {};
   const requestGate = new Promise<void>((resolve) => {
     releaseRequest = resolve;

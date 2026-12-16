@@ -23,6 +23,20 @@ for (const viewport of [
   });
 }
 
+test("places the authentication form to the right of the decorative panel on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/login");
+
+  const formPanel = await page.locator(".sa-auth-panel").boundingBox();
+  const decorativePanel = await page.locator(".sa-auth-reference-panel").boundingBox();
+
+  if (!formPanel || !decorativePanel) {
+    throw new Error("Expected both authentication panels to be visible on desktop");
+  }
+
+  expect(formPanel.x).toBeGreaterThanOrEqual(decorativePanel.x + decorativePanel.width);
+});
+
 test("returning to login discards an unfinished registration", async ({ page }) => {
   await page.goto("/register");
   await page.getByLabel("Name").fill("Ada Lovelace");
