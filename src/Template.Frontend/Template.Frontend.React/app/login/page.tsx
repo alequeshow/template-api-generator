@@ -1,4 +1,6 @@
 import { LoginForm } from "@/features/auth/components/LoginForm";
+import { AuthLayout } from "@/features/auth/components/AuthLayout";
+import Link from "next/link";
 
 export default async function LoginPage({
   searchParams,
@@ -8,14 +10,15 @@ export default async function LoginPage({
   const { returnTo } = await searchParams;
 
   return (
-    <main className="sa-login-page">
-      <section className="sa-login-card">
-        <div className="sa-login-brand">
-          <h1>Template.Frontend.React</h1>
-          <p>Sign in with your account credentials to continue.</p>
-        </div>
-        <LoginForm returnTo={returnTo} />
-      </section>
-    </main>
+    <AuthLayout
+      title="Template.Frontend.React"
+      subtitle="Sign in with your account credentials to continue."
+    >
+      <LoginForm returnTo={returnTo} />
+      <p className="sa-auth-secondary-link">
+        Don&apos;t have an account?{" "}
+        <Link href="/register">Register here</Link>
+      </p>
+    </AuthLayout>
   );
 }

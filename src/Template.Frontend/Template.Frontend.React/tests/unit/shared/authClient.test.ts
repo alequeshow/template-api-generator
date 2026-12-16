@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getSession, login, logout, refreshSession } from "@/shared/auth/client";
+import { getSession, login, logout, refreshSession, register } from "@/shared/auth/client";
 
 const user = { userId: "1", firstName: "A", lastName: "B", email: "a@b.c" };
 
@@ -31,6 +31,29 @@ describe("auth client extras", () => {
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 500)));
     await expect(login({} as never)).rejects.toThrow(/status 500/);
+  });
+
+  it("register posts once with csrf and maps backend failures", async () => {
+    document.cookie = "tg_csrf_token=csrf1; path=/";
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await register({
+      userIdentifier: "ada@example.com",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "ada@example.com",
+      password: "synthetic",
+    });
+
+    expect(fetchMock.mock.calls[0][1].headers["x-csrf-token"]).toBe("csrf1");
+
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({ message: "Email is already registered" }),
+    });
+    await expect(register({} as never)).rejects.toThrow("Email is already registered");
   });
 
   it("refreshSession and logout accept 204 responses", async () => {

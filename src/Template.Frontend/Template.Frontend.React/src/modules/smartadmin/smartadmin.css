@@ -1806,39 +1806,110 @@
    LOGIN PAGE
    ================================================================ */
 
+.sa-auth-page,
 .sa-login-page {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--sa-background);
-  padding: 1rem;
+  background-color: #17233d;
+  background-image: url("/backgrounds/waves-stars.jpeg");
+  background-position: center;
+  background-size: cover;
+  padding: 1.5rem;
 }
 
-.sa-login-card {
+.sa-auth-card {
+  width: min(920px, calc(100vw - 3rem));
+  min-height: 520px;
+  display: grid;
+  grid-template-columns: minmax(340px, 43%) minmax(0, 57%);
   background: var(--sa-surface);
-  border: 1px solid var(--sa-border);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--sa-radius-xl);
-  box-shadow: var(--sa-shadow-modal);
-  padding: 2.25rem 2rem;
-  width: min(420px, 100%);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32);
+  overflow: hidden;
 }
 
-.sa-login-brand {
-  text-align: center;
-  margin-bottom: 1.5rem;
+.sa-auth-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2.25rem 2.5rem;
+  background: var(--sa-surface);
 }
 
-.sa-login-brand h1 {
+.sa-auth-panel h1 {
   font-size: 1.375rem;
   font-weight: 700;
   color: var(--sa-text);
   margin: 0 0 0.25rem;
 }
 
-.sa-login-brand p {
+.sa-auth-panel > p {
   color: var(--sa-text-muted);
   font-size: 0.875rem;
-  margin: 0;
+  margin: 0 0 1.25rem;
+}
+
+.sa-auth-reference-panel {
+  position: relative;
+  background: linear-gradient(135deg, rgba(10, 18, 38, 0.15), rgba(10, 18, 38, 0.55)),
+    url("/backgrounds/waves-stars.jpeg") center / cover no-repeat;
+}
+
+.sa-auth-reference-glow {
+  position: absolute;
+  inset: 12%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  filter: blur(1px);
+}
+
+.sa-auth-secondary-link {
+  margin: 1rem 0 0;
+  text-align: center;
+  color: var(--sa-text-muted);
+  font-size: 0.875rem;
+}
+
+.sa-auth-secondary-link a {
+  color: var(--sa-primary);
+  font-weight: 700;
+  margin-left: 0.25rem;
+}
+
+.sa-auth-secondary-link a[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1024px) {
+  .sa-auth-card {
+    width: min(760px, calc(100vw - 2rem));
+    grid-template-columns: minmax(320px, 48%) minmax(0, 52%);
+  }
+}
+
+@media (max-width: 680px) {
+  .sa-auth-page,
+  .sa-login-page {
+    padding: 0.75rem;
+  }
+
+  .sa-auth-card {
+    width: 100%;
+    min-height: calc(100vh - 1.5rem);
+    grid-template-columns: 1fr;
+  }
+
+  .sa-auth-reference-panel {
+    display: none;
+  }
+
+  .sa-auth-panel {
+    justify-content: flex-start;
+    padding: 2rem 1.25rem;
+  }
 }
 
 /* ================================================================

@@ -3,6 +3,14 @@ export type UserCredentialsRequest = {
   password: string;
 };
 
+export type UserRegistrationRequest = {
+  userIdentifier: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+};
+
 export type RefreshTokenRequest = {
   token: string;
   refreshToken: string;

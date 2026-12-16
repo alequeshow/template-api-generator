@@ -1,0 +1,24 @@
+{
+  "referencePage": "src/Template.Frontend/Template.MonsterAdmin/template/horizontal/pages-login-2.html",
+  "reactViews": [
+    "app/login/page.tsx",
+    "app/register/page.tsx"
+  ],
+  "viewports": [
+    { "name": "desktop", "width": 1440, "height": 900 },
+    { "name": "tablet", "width": 1024, "height": 768 },
+    { "name": "mobile", "width": 390, "height": 844 }
+  ],
+  "interactionStates": [
+    "default-login",
+    "default-registration",
+    "registration-return-link-idle",
+    "registration-return-link-pending",
+    "validation-errors",
+    "registration-failure-modal"
+  ],
+  "approvedBaselines": [],
+  "dynamicMasks": [],
+  "maxDiffPixelRatio": 0.02,
+  "status": "visual baselines unavailable; compliance pending"
+}

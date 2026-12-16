@@ -1,0 +1,110 @@
+openapi: 3.1.0
+info:
+  title: Create Account BFF Contract
+  version: 1.0.0
+  description: Anonymous registration proxy contract for the frontend.
+paths:
+  /api/bff/auth/register:
+    post:
+      operationId: registerAccount
+      summary: Create an account without starting an authenticated session
+      description: >
+        Requires the CSRF cookie/header pair used by the frontend BFF. The BFF
+        forwards the registration request to backend POST /auth/register and
+        does not set access-token or refresh-token cookies.
+      security: []
+      parameters:
+        - in: header
+          name: x-csrf-token
+          required: true
+          schema:
+            type: string
+          description: Must match the tg_csrf_token cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserRegistrationRequest"
+      responses:
+        "201":
+          description: Account created. The visitor remains unauthenticated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationCreated"
+        "400":
+          description: Invalid registration data returned by the backend.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+        "403":
+          description: Missing or invalid CSRF token.
+        "409":
+          description: Existing account or partial account match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+        "500":
+          description: Backend failure.
+        "502":
+          description: Registration service is unavailable or returned an unreadable response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureMessage"
+components:
+  schemas:
+    UserRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - userIdentifier
+        - firstName
+        - lastName
+        - email
+        - password
+      properties:
+        userIdentifier:
+          type: string
+          description: Must be the same email address supplied in email.
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+    RegistrationCreated:
+      type: object
+      properties:
+        data:
+          type: string
+          description: Created user identifier returned by the existing API.
+    ErrorResult:
+      type: object
+      properties:
+        isSuccessful:
+          type: boolean
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+    FailureMessage:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
