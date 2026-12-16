@@ -41,6 +41,11 @@ dotnet test ApiGenerator.sln --no-build
    docker compose up --build
    ```
 
+   2.1. Whenever you change the api and want to recreate the container with the updated change, use:
+   ```text
+   docker compose up -d --build --force-recreate --no-deps api
+   ```
+
    You can reach the API at `http://localhost:5203`.
 
 3. For the frontend, copy [src/Template.Frontend/Template.Frontend.React/.env.example](src/Template.Frontend/Template.Frontend.React/.env.example) to `.env.local`. Set `NEXT_PUBLIC_API_BASE_URL=http://localhost:5203` for Docker Compose, then follow [src/Template.Frontend/Template.Frontend.React/README.md](src/Template.Frontend/Template.Frontend.React/README.md) for installation and available scripts.

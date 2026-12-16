@@ -9,6 +9,20 @@ namespace Template.Application.Tests.Validators;
 public class UserValidatorTests
 {
     [Fact]
+    public async Task ValidateForAddAsync_ValidEmailIdentifier_ReturnsNull()
+    {
+        var repository = new Mock<IRepository<Model.User, string>>();
+        repository.Setup(x => x.ExistsAsync(It.IsAny<Expression<Func<Model.User, bool>>>()))
+            .ReturnsAsync(false);
+        var user = CreateUser();
+        user.UserId = new UserIdentifier("Ada.Lovelace@Example.com");
+
+        var result = await new UserValidator(repository.Object).ValidateForAddAsync(user);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
     public async Task ValidateForAddAsync_ValidUniqueUser_ReturnsNull()
     {
         var repository = new Mock<IRepository<Model.User, string>>();
@@ -55,6 +69,7 @@ public class UserValidatorTests
     public async Task ValidateForUpdateAsync_UnchangedIdentifierAndUniqueEmail_ReturnsNull()
     {
         var user = CreateUser();
+        user.UserId = new UserIdentifier("Ada.Lovelace@Example.com");
         var repository = new Mock<IRepository<Model.User, string>>();
         repository.Setup(x => x.ExistsAsync(It.IsAny<Expression<Func<Model.User, bool>>>()))
             .ReturnsAsync(false);

@@ -15,13 +15,14 @@ public partial record UserIdentifier
     }
 
     public static string ValidationMessage =>
-       "UserIdentifier must have only alphanumeric characters and max 100 characters long.";
+       "UserIdentifier must be 1-100 ASCII letters/digits or a valid email address no longer than 254 characters.";
 
     public static bool IsValid(UserIdentifier userId)
     {
         if (userId?.Identifier == null)
             return false;
 
-        return ValidationRegex().IsMatch(userId.Identifier);
+        return ValidationRegex().IsMatch(userId.Identifier)
+            || Email.IsValid(new Email(userId.Identifier));
     }
 }
