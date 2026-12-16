@@ -11,6 +11,9 @@ vi.mock("@/features/home/components/HomeOverview", () => ({ HomeOverview: () => 
 vi.mock("@/features/auth/components/LoginForm", () => ({
   LoginForm: ({ returnTo }: { returnTo?: string }) => <div>login-form:{returnTo ?? "none"}</div>,
 }));
+vi.mock("@/features/auth/components/CreateAccountForm", () => ({
+  CreateAccountForm: () => <div>create-account-form</div>,
+}));
 vi.mock("@/features/auth/components/AuthStatusCard", () => ({ AuthStatusCard: () => <div>auth-card</div> }));
 vi.mock("@/features/dashboard/components/DashboardOverview", () => ({
   DashboardOverview: () => <div>dashboard-overview</div>,
@@ -26,6 +29,7 @@ import HomePage from "../../../app/page";
 import AuthPage from "../../../app/auth/page";
 import DashboardPage from "../../../app/dashboard/page";
 import LoginPage from "../../../app/login/page";
+import RegisterPage from "../../../app/register/page";
 import StatusPage from "../../../app/status/page";
 import StatusCreatePage from "../../../app/status/create/page";
 import StatusEditPage from "../../../app/status/edit/[id]/page";
@@ -39,6 +43,7 @@ describe("app pages", () => {
       [HomePage, "home-overview"],
       [AuthPage, "auth-card"],
       [DashboardPage, "dashboard-overview"],
+      [RegisterPage, "create-account-form"],
       [StatusPage, "status-list"],
       [StatusCreatePage, "status-create"],
     ] as const) {
@@ -46,6 +51,15 @@ describe("app pages", () => {
       expect(screen.getByText(text)).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("does not render a placeholder brand mark on either authentication page", async () => {
+    const register = render(<RegisterPage />);
+    expect(register.container.querySelector(".sa-auth-brand-mark")).toBeNull();
+    register.unmount();
+
+    const login = render(await LoginPage({ searchParams: Promise.resolve({}) }));
+    expect(login.container.querySelector(".sa-auth-brand-mark")).toBeNull();
   });
 
   it("renders async pages with params", async () => {

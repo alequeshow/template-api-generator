@@ -12,6 +12,7 @@ vi.mock("@/shared/bff/server/proxyAuth", () => ({
 }));
 
 import { POST as login } from "../../../../app/api/bff/auth/login/route";
+import { POST as register } from "../../../../app/api/bff/auth/register/route";
 import { POST as logout } from "../../../../app/api/bff/auth/logout/route";
 import { POST as refresh } from "../../../../app/api/bff/auth/refresh/route";
 import { GET as userinfo } from "../../../../app/api/bff/auth/userinfo/route";
@@ -44,6 +45,43 @@ beforeEach(() => {
   proxyMock.mockImplementation(async () => new NextResponse("proxied", { status: 200 }));
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe("auth/register", () => {
+  it("rejects missing csrf", async () => {
+    expect((await register(req("POST", { body: {} })))).toBeDefined();
+    expect((await register(req("POST", { body: {} }))).status).toBe(403);
+  });
+
+  it("forwards registration payload and readable backend responses", async () => {
+    callBackendMock.mockResolvedValueOnce(new Response("{}", { status: 201, headers: { "content-type": "application/json" } }));
+    const res = await register(req("POST", { csrf: true, body: {
+      userIdentifier: "ada@example.com",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "ada@example.com",
+      password: "synthetic",
+    } }));
+    expect(res.status).toBe(201);
+    expect(callBackendMock.mock.calls[0][0]).toBe("/auth/register");
+    expect(res.cookies.get("tg_access_token")).toBeUndefined();
+    expect(res.cookies.get("tg_refresh_token")).toBeUndefined();
+  });
+
+  it("forwards backend conflict and returns safe fallback for unreadable responses", async () => {
+    callBackendMock.mockResolvedValueOnce(new Response(
+      JSON.stringify({ isSuccessful: false, errors: [{ key: "email", message: "Email is already registered" }] }),
+      { status: 409, headers: { "content-type": "application/json" } },
+    ));
+    expect((await register(req("POST", { csrf: true, body: {} }))).status).toBe(409);
+
+    callBackendMock.mockRejectedValueOnce(new Error("network"));
+    const unavailable = await register(req("POST", { csrf: true, body: {} }));
+    expect(unavailable.status).toBe(502);
+    expect(await unavailable.json()).toEqual({
+      message: "Registration could not be completed. Please try again later.",
+    });
+  });
+});
 
 describe("auth/login", () => {
   it("forwards backend failure", async () => {

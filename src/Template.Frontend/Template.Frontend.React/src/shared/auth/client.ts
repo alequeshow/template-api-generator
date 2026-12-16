@@ -1,6 +1,6 @@
 import { bffEndpoints } from "@/shared/bff/endpoints";
 import type { SessionInfo } from "@/shared/auth/session";
-import type { UserCredentialsRequest } from "@/shared/auth/contracts";
+import type { UserCredentialsRequest, UserRegistrationRequest } from "@/shared/auth/contracts";
 import { readCsrfTokenFromDocument } from "@/shared/utils/csrf";
 
 async function fetchBff(path: string, init?: RequestInit) {
@@ -48,6 +48,49 @@ export async function login(credentials: UserCredentialsRequest): Promise<Sessio
   }
 
   return mapAuthenticatedSession(result.user);
+}
+
+export class RegistrationError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function register(registration: UserRegistrationRequest): Promise<void> {
+  const response = await fetch(bffEndpoints.register, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "content-type": "application/json",
+      "x-csrf-token": readCsrfTokenFromDocument(),
+    },
+    body: JSON.stringify(registration),
+  });
+
+  if (response.ok) {
+    return;
+  }
+
+  let message = "Registration could not be completed. Please try again later.";
+  try {
+    const body = (await response.json()) as {
+      message?: string;
+      errors?: Array<{ message?: string }>;
+    };
+    const backendMessage =
+      body.message ||
+      body.errors?.map((error) => error.message).filter(Boolean).join(" ");
+    if (backendMessage?.trim()) {
+      message = backendMessage.trim();
+    }
+  } catch {
+    // Keep the safe fallback message for unreadable responses.
+  }
+
+  throw new RegistrationError(message, response.status);
 }
 
 export async function refreshSession(): Promise<void> {
