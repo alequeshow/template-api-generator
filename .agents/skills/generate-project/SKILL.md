@@ -21,11 +21,28 @@ The skill requires:
 
 ## Core Generation Directives
 
-1. **Work Silently**: Do not stream massive amounts of C# or TypeScript code into the conversation before writing files. Read the schemas and templates, create the files directly on disk, and provide concise progress updates.
-2. **Strict Fidelity**: Do NOT refactor or redesign architectural patterns. Replicate the exact patterns (Minimal APIs, CQRS handlers, MongoDB repository, PBKDF2/JWT security, Next.js BFF proxy) established in `Template.*`.
-3. **Namespace Replacement Only**: Replace `Template.` with `{SolutionName}.` in C# namespaces, project files, and `using` directives. Do not rename internal classes or methods unless they are entity-specific.
-4. **Preserve Built-in Authentication**: Every generated solution must include the complete authentication subsystem (`User`, `UserAccessInfo`, `Template.Security` as `{SolutionName}.Security`, authentication handlers, and `/auth/*` endpoints).
-5. **Preserve Local Development Files**: Always copy and adapt `.vscode/`, `mongo-init/`, `docker-compose.yml`, and `.env_template`.
+1. **Mandatory deterministic base scaffold**: The base solution MUST be created by the repository bootstrap command below. Do not manually copy/rebrand template directories, reconstruct project files, or fall back to agent-authored replacement of the base scaffold if the command fails.
+2. **Work Silently**: Do not stream massive amounts of C# or TypeScript code into the conversation before writing files. Read the schemas and templates, create the files directly on disk, and provide concise progress updates.
+3. **Strict Fidelity**: Do NOT refactor or redesign architectural patterns. Replicate the exact patterns (Minimal APIs, CQRS handlers, MongoDB repository, PBKDF2/JWT security, Next.js BFF proxy) established in `Template.*`.
+4. **Namespace Replacement Only**: Replace `Template.` with `{SolutionName}.` in C# namespaces, project files, and `using` directives. Do not rename internal classes or methods unless they are entity-specific.
+5. **Preserve Built-in Authentication**: Every generated solution must include the complete authentication subsystem (`User`, `UserAccessInfo`, `Template.Security` as `{SolutionName}.Security`, authentication handlers, and `/auth/*` endpoints).
+6. **Preserve Local Development Files**: Always copy and adapt `.vscode/`, `mongo-init/`, `docker-compose.yml`, and `.env_template`.
+
+## Base Scaffold Command
+
+Run this command from the repository root before reading or generating any schema entities:
+
+```text
+python -m scripts.generate_base --solution-name NAME [--no-frontend]
+```
+
+- `NAME` is the dotted or undotted C# namespace name (for example, `Birthday.Wishlist`).
+- The destination is always `_output/NAME/`.
+- `--no-frontend` produces an API-only solution. Without the flag, preserve the React frontend.
+- The command must fail with a nonzero exit if the destination already exists; it must not overwrite, merge, or modify that existing destination. Never use `--force`.
+- The bootstrap owns all base copying, rebranding, solution/project wiring, development configuration, built-in auth preservation, backend test copy, and frontend asset filtering. It preserves the sample `Status` entity and must not perform entity cleanup.
+- `schema-mapper` exclusively owns the later targeted cleanup of sample `Status` assets and references.
+- If publication fails after writing begins, the command may retain an incomplete destination with a `GENERATION-INCOMPLETE-<token>.txt` marker. Report the diagnostic and any staging path. Inspect the retained directory, manually remove it before retrying, and preserve any concurrent files; do not blindly delete or reconstruct it.
 
 ---
 
@@ -68,18 +85,26 @@ _output/{SolutionName}/
 ## Step-by-Step Execution Workflow
 
 ### Step 1: Parse and Validate Inputs
-- Verify that the schema file(s) exist and contain valid JSON with entity definitions (`title`, `properties`, `required`).
+- Verify that the schema file(s) exist, parse as JSON, and contain entity definitions (`title`, `properties`, `required`). This structural check and generated C#/TypeScript types do not constitute full JSON Schema validation or prove exact schema conformance.
 - Validate that `SolutionName` is a valid C# namespace identifier (e.g., no spaces, special characters, or numeric prefixes).
 - Determine whether frontend generation is enabled: `includeFrontend = !args.Contains("--no-frontend")`.
-- Derive `{SanitizedSolutionName}` by stripping dots from `SolutionName` (e.g., `Birthday.Wishlist` → `BirthdayWishlist`), used for database names and container names.
-- Derive `{kebab-case-solution-name}` (e.g., `birthday-wishlist`).
+- Derive exact collision-resistant generated names from the exact UTF-8 `SolutionName`:
+  1. `{prefix}` = lowercase `SolutionName` with runs of non-alphanumeric characters replaced by `-`, trim `-`, take the first 40 characters, then trim trailing `-`; if empty, use `app`.
+  2. `{slug}` = `{prefix}` + `-` + the first 10 lowercase hexadecimal characters of SHA-256(exact UTF-8 `SolutionName`).
+  3. `{package-name}` = `{slug}-frontend`.
+  4. `{api-container-name}` = `{slug}` with `-` replaced by `_`.
+  5. `{mongo-container-name}` = `{api-container-name}_mongodb`.
+  6. `{mongo-db-name}` = `{api-container-name}_db`.
+- Example: `Alequeshow.Gamehud` -> prefix `alequeshow-gamehud`, slug `alequeshow-gamehud-d7824729eb`, package `alequeshow-gamehud-d7824729eb-frontend`, API container `alequeshow_gamehud_d7824729eb`, Mongo container `alequeshow_gamehud_d7824729eb_mongodb`, Mongo DB `alequeshow_gamehud_d7824729eb_db`.
 
 ### Step 2: Initialize Output Structure
-Create the destination directory `_output/{SolutionName}/` and its `src/` and `tests/` directories. Backend test projects are always generated, including when `--no-frontend` is selected.
+Run `python -m scripts.generate_base --solution-name {SolutionName}` (append `--no-frontend` when requested). Let the script create `_output/{SolutionName}/`, `src/`, `tests/`, and the complete copied/rebranded base solution. Backend test projects are always generated, including with `--no-frontend`. Do not create or reconstruct this structure manually.
 
-### Step 3: Copy & Adapt Local Development Files
+The bootstrap validates the name and destination, stages output safely, refuses to modify a destination that existed before invocation, excludes source caches/secrets/frontend test assets, preserves binary files byte-for-byte, and leaves the source tree untouched. If a failure leaves a marked incomplete destination, inspect and remove it manually before retrying; include reported staging-path or cleanup diagnostics.
 
-Copy development configuration from the repository root to `_output/{SolutionName}/`:
+### Step 3: Verify the Bootstrap's Local Development Configuration
+
+Verify that the bootstrap copied and adapted development configuration from the repository root to `_output/{SolutionName}/`; do not repeat these transformations:
 
 1. **`.vscode/launch.json`**:
    - Update all references from `Template.Api` to `{SolutionName}.Api`.
@@ -95,26 +120,24 @@ Copy development configuration from the repository root to `_output/{SolutionNam
    - Update any solution references from `ApiGenerator.sln` to `{SolutionName}.sln`.
 3. **`.vscode/extensions.json`**: Copy as-is.
 4. **`mongo-init/01-init.js`**:
-   - Update database name to `{SanitizedSolutionName}Db`:
+   - Verify database name is `{mongo-db-name}`:
      ```javascript
-     db = db.getSiblingDB('{SanitizedSolutionName}Db');
+     db = db.getSiblingDB('{mongo-db-name}');
      ```
 5. **`.env_template`**:
-   - Update connection string database name:
-     ```
-     ConnectionStrings__DefaultConnection=mongodb://root:example@localhost:27017/{SanitizedSolutionName}Db?authSource=admin
-     ```
+   - Preserve the two actual placeholders: `MONGO_LOCAL_PASSWORD` and `JWT_SECRET`.
+   - Do not invent or insert a `MongoConfiguration__ConnectionString` entry in `.env_template`; that key belongs in `docker-compose.yml` and is adapted there.
+   - Verify the bootstrap preserved assignment order, whitespace, and blank lines while replacing all assignment values with safe defaults. It must fail explicitly on unknown, missing, or duplicate keys and on comments or unsupported lines; comments are not allowed because they may contain secrets.
 6. **`docker-compose.yml`**:
-   - Change service name from `template-api` to `{kebab-case-solution-name}-api`.
-   - Change image name to `{kebab-case-solution-name}-api`.
-   - Update Dockerfile build context to `./src/{SolutionName}.Api`.
-   - Update MongoDB connection string / database environment variable to `{SanitizedSolutionName}Db`.
+   - Keep the Compose service name `api`; do not rename it to `template-api` or to a solution-derived service name.
+   - Keep the build context `.` and use Dockerfile `src/{SolutionName}.Api/Dockerfile`.
+   - Preserve port mapping `5203:8080`, Mongo healthcheck, volume, and secret placeholders.
+   - Verify the API container name is `{api-container-name}`, the Mongo container name is `{mongo-container-name}`, and the Mongo database/name in `MONGO_INITDB_DATABASE` and `MongoConfiguration__ConnectionString` is `{mongo-db-name}`.
 7. **`.dockerignore` & `.gitignore`**: Copy as-is.
 
-### Step 4: Copy & Rebrand Template Projects
+### Step 4: Verify the Bootstrap's Copied and Rebranded Projects
 
-#### Backend Projects:
-Copy project directories from `src/` to `_output/{SolutionName}/src/`:
+Verify the backend projects produced by the bootstrap under `_output/{SolutionName}/src/`; do not copy or rebrand them again:
 
 | Source in Template | Destination in Generated Solution | Notes |
 |---|---|---|
@@ -127,15 +150,11 @@ Copy project directories from `src/` to `_output/{SolutionName}/src/`:
 | `src/Template.Repository` | `src/{SolutionName}.Repository` | Rename `.csproj` to `{SolutionName}.Repository.csproj` |
 | `src/Template.Security` | `src/{SolutionName}.Security` | Rename `.csproj` to `{SolutionName}.Security.csproj` |
 
-- In all C# source files (`.cs`):
-  - Replace `namespace Template.` with `namespace {SolutionName}.`
-  - Replace `using Template.` with `using {SolutionName}.`
-- In all `.csproj` files:
-  - Update `ProjectReference` elements to point to sibling `{SolutionName}.*` projects (`../{SolutionName}.OtherProject/{SolutionName}.OtherProject.csproj`).
-  - Update `<RootNamespace>` and `<AssemblyName>` where applicable.
+- Verify all C# source files (`.cs`) use `{SolutionName}.` in namespaces and imports instead of `Template.`.
+- Verify `.csproj` project references point to sibling `{SolutionName}.*` projects and that `<RootNamespace>` and `<AssemblyName>` use the generated names.
 
 #### Backend Test Projects:
-Copy and adapt the three corresponding projects from the template root `tests/` directory:
+Verify that the bootstrap copied and adapted the three corresponding projects from the template root `tests/` directory:
 
 | Template source | Generated destination |
 |---|---|
@@ -143,20 +162,22 @@ Copy and adapt the three corresponding projects from the template root `tests/` 
 | `tests/Template.Application.Tests` | `tests/{SolutionName}.Application.Tests` |
 | `tests/Template.Security.Tests` | `tests/{SolutionName}.Security.Tests` |
 
-- Rename each test project and assembly to `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, or `{SolutionName}.Security.Tests`.
-- Replace the `Template.` namespace prefix with `{SolutionName}.` throughout test `.cs` files, including namespace declarations, regular and alias `using` directives, and fully qualified type references inside expressions and generic arguments.
-- Repoint project references from the template projects to their generated counterparts under `src/`; because tests are under `tests/`, references to source projects traverse `..\..\src\{SolutionName}.{Project}\{SolutionName}.{Project}.csproj`.
-- Preserve the xUnit, Moq, VSTest, TestHost, and coverage dependencies required by the template test suites. Adapt `tests/coverage.runsettings` to include only the generated API, Application, and Security assemblies. Do not include frontend or test assemblies in the production coverage denominator.
-- Keep any test-only signing configuration ephemeral. Do not copy production secrets into generated test sources or settings.
+- Verify test project and assembly names are `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`.
+- Verify test namespaces and fully qualified types use `{SolutionName}.`, project references traverse `..\..\src\{SolutionName}.{Project}\...`, and xUnit/Moq/VSTest/TestHost/coverage dependencies remain intact.
+- Verify `tests/coverage.runsettings` includes only the generated API, Application, and Security assemblies.
+- Verify no production secret or test-only signing configuration was copied into generated sources.
 
 #### Frontend Project (React):
+The bootstrap must already have applied this policy:
 When `includeFrontend = true`:
-- Copy `src/Template.Frontend/Template.Frontend.React` to `src/{SolutionName}.Frontend.React`.
-- In `package.json`: update `name` to `{kebab-case-solution-name}-frontend`.
-- In `.env.example` and `.env.local`: ensure `NEXT_PUBLIC_API_BASE_URL=http://localhost:5000`.
+- The frontend is copied directly to `src/{SolutionName}.Frontend.React`.
+- Verify `package.json` is named `{package-name}`, for example `alequeshow-gamehud-d7824729eb-frontend`.
+- Preserve only supported frontend source/config assets; exclude `.next`, `node_modules`, test assets, local `.env.local`, caches, and build output.
+- Verify `.env.example` sets `NEXT_PUBLIC_API_BASE_URL=http://localhost:5203` and no real local `.env.local` was copied.
+- Schema-generated forms must preserve values without lossy roundtrips: string arrays (including commas and empty strings), optional booleans (unset versus `false`), and date-time precision/timezone. Verify representative roundtrips and report the results; retain the backend-tests-only policy (no generated frontend test assets).
 
-### Step 5: Generate `{SolutionName}.sln`
-Generate a standard .NET 10 solution file at the solution root containing the 8 production backend projects and all 3 backend test projects:
+### Step 5: Verify the Bootstrap's `{SolutionName}.sln`
+The bootstrap generated a standard .NET 10 solution file at the solution root containing the 8 production backend projects and all 3 backend test projects:
 - `.Api`, `.Application`, `.Contract`, `.DatabaseFactory`, `.Infrastructure`, `.Model`, `.Repository`, `.Security`.
 - Test projects: `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`.
 - Organize production projects inside a solution folder named `src` and test projects inside a solution folder named `tests`.
@@ -164,6 +185,13 @@ Generate a standard .NET 10 solution file at the solution root containing the 8 
 
 ### Step 6: Generate Schema Entities via `schema-mapper`
 For each entity identified in the input JSON schema:
+- Validate the supported schema subset before generation. Explicit `"additionalProperties": false` is supported on contract types with `System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow`; absent/default `additionalProperties` or `true` require no restriction. Surface schema-valued `additionalProperties` objects and unsupported or ambiguous constructs such as `$ref`, `oneOf`/`anyOf`/`allOf`, enum-backed behavior, tuple arrays, and unsupported formats/types explicitly instead of silently guessing or dropping them. Report the file and entity/property path and stop mapping that entity until the construct is resolved or implemented separately.
+- Because C# nonnullable declarations do not alone reject explicit JSON `null`, generated POST/PUT routes must locally reject null for every schema-required nonnullable string and every nonnullable array before calling the command handler, with focused HTTP tests for both methods. Also reject null elements in primitive arrays whose schema item type disallows null, with focused POST/PUT HTTP tests. These guards do not claim full JSON Schema validation; preserve shared authentication and global/API handler behavior.
+- Treat required/optional C#/TypeScript nullability as a mapping convention, not full runtime schema validation. An optional non-nullable string can be omitted but may still accept explicit JSON `null` through the nullable contract representation. If strict rejection of schema-invalid payloads is required, surface this limitation and stop unless runtime validation for the relevant constraints is implemented and tested.
+- Only for this fresh bootstrap output, verify the expected template sample `Status` files and references before asking `schema-mapper` to remove them. If exact template ownership is not confirmed, preserve everything and report/ask.
+- `schema-mapper` owns cleanup of confirmed sample model/contract/handler/mapper and dedicated tests/registration references, including the shared `TestApiHost` fixture and DI test assertion. Do not broadly replace `Status`: retain unrelated authentication/registration names, HTTP status metadata, response codes, and other status concepts.
+- When using `schema-mapper` against an existing/nonfresh solution, preserve all `Status` assets and registrations; report and ask about any collision rather than deleting or rewriting user-owned code.
+- Preserve `.RequireAuthorization()` on every generated CRUD route. Do not weaken route protection for tests or frontend/BFF integration.
 - Follow the rules in [`schema-mapper`](../schema-mapper/SKILL.md) to generate:
   1. `{Entity}.cs` in `{SolutionName}.Model`
   2. `{Entity}.cs` in `{SolutionName}.Contract`
@@ -260,9 +288,11 @@ Before finalizing the generated project, verify:
 - [ ] `User`, `UserAccessInfo`, and all Value Objects (`PersonName`, `Email`, `UserIdentifier`, `ActiveInfo`) are present.
 - [ ] Security project (`{SolutionName}.Security`) is included and referenced.
 - [ ] All schema entities are registered in Repository, Application, and Api extensions.
-- [ ] Database name in `mongo-init/01-init.js` and `.env_template` matches `{SanitizedSolutionName}Db`.
+- [ ] Mongo DB is `{mongo-db-name}` in `mongo-init/01-init.js` and `docker-compose.yml`; API and Mongo containers use `{api-container-name}` and `{mongo-container-name}`; `.env_template` remains limited to `MONGO_LOCAL_PASSWORD` and `JWT_SECRET`.
 - [ ] If `--no-frontend` was passed, no frontend directory exists.
 - [ ] If frontend was created, `bffEndpoints`, `navigationItems`, and `proxy.ts` are wired for all entities.
+- [ ] Generated forms preserve comma/empty-string array values, optional boolean unset versus `false`, and date-time seconds/fractions/offsets without lossy conversion; record representative verification.
+- [ ] The generated project uses the actual template config key `MongoConfiguration__ConnectionString`, Docker port `5203`, and Docker/API context `src/{SolutionName}.Api`.
 
 ---
 
@@ -277,13 +307,20 @@ Upon completing generation, report:
 - **Combined Backend Coverage**: If collected, report aggregate coverage for the generated API, Application, and Security assemblies without applying a required threshold.
 - **Quickstart Instructions**:
   ```bash
-  # 1. Start MongoDB and Backend API
+  # Docker Compose: start MongoDB and the API once
   cd _output/{SolutionName}
-  docker-compose up -d
-  dotnet run --project src/{SolutionName}.Api
+  # Copy .env_template to .env and set MONGO_LOCAL_PASSWORD/JWT_SECRET
+  docker compose up --build
 
-  # 2. Start Frontend (if included)
+  # Alternative direct API run (do not run it simultaneously with Docker Compose)
+  cd _output/{SolutionName}
+  dotnet user-secrets init --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
+  dotnet user-secrets set "Authorization:JwtSettings:Secret" "<local-JWT-secret>" --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
+  dotnet run --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
+
+  # Start Frontend separately (if included)
   cd src/{SolutionName}.Frontend.React
+  # Set NEXT_PUBLIC_API_BASE_URL=http://localhost:5203
   npm install
   npm run dev
   ```

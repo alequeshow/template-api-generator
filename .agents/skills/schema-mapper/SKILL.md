@@ -15,6 +15,12 @@ A JSON schema definition typically contains:
 - `properties`: Dictionary of property definitions.
 - `required`: Array of property names that are mandatory.
 
+Before mapping, validate each entity and property against the supported mapping table. If a construct is unsupported or ambiguous, do not silently approximate, drop constraints, or flatten semantics. Surface a concise diagnostic naming the schema file and entity/property path (for example, `$ref`, `oneOf`, `anyOf`, `allOf`, tuple arrays, unsupported formats/types, or ambiguous enum behavior), explain why it cannot be mapped safely, and stop mapping that entity until it is resolved by a separate approved implementation or revised schema.
+
+The required/optional-to-C#/TypeScript mapping below is a code-generation convention, not full JSON Schema validation and does not guarantee exact schema conformance. For example, an optional string represented as a nullable C# property may accept an explicit JSON `null`, even when the schema allows omission but not `null`; TypeScript optional properties likewise do not provide runtime validation. Do not claim strict validation or exact conformance from these types alone. If the requirement is to reject all schema-invalid payloads (including nullability, formats, ranges, patterns, or other constraints), surface this limitation and stop before claiming completion unless corresponding runtime validation is actually implemented and tested.
+
+The generated Contract DTO's `required` modifier and non-nullable declarations alone do not reject explicit JSON `null` at runtime. To prevent invalid handler calls, generate route-local checks in both POST and PUT for every schema-required nonnullable string and every nonnullable array property. For primitive arrays whose schema item type disallows null, also reject any null item (for example, `payload.Labels.Any(label => label is null)`). Return HTTP 400 before invoking the command handler; do not change shared authentication, global JSON options, or `ApiHandler` behavior. This focused guard does not provide complete JSON Schema validation.
+
 ---
 
 ## Type Mapping Reference
@@ -23,28 +29,52 @@ A JSON schema definition typically contains:
 |---|---|---|---|---|---|
 | `string` | `string` | `string` | `text` | `required string` / `string` (or `string?` / `string?`) | None |
 | `string` (format: `email`) | `string` | `string` | `email` | `required string` / `string` (or `string?` / `string?`) | None |
-| `string` (format: `date-time`) | `DateTime` | `string` | `datetime-local` | `DateTime` / `string` (or `DateTime?` / `string?`) | None |
+| `string` (format: `date-time`) | `DateTime` | `string` | precision-preserving text input | `DateTime` / `string` (or `DateTime?` / `string?`) | None |
 | `string` (format: `date`) | `DateTime` | `string` | `date` | `DateTime` / `string` (or `DateTime?` / `string?`) | None |
 | `number` | `decimal` | `number` | `number` (step `0.01`) | `decimal` / `number` (or `decimal?` / `number?`) | None |
 | `integer` | `int` | `number` | `number` (step `1`) | `int` / `number` (or `int?` / `number?`) | None |
-| `boolean` | `bool` | `boolean` | `checkbox` | `bool` / `boolean` | None |
-| `array` (of primitives) | `List<T>` | `T[]` | dynamic list / tags | Non-null | `= [];` |
+| `boolean` | `bool` (or `bool?`) | `boolean` (or optional `boolean`) | checkbox (tri-state when optional) | `bool` / `boolean` (or nullable/optional) | None |
+| `array` (of primitives) | `List<T>` | `T[]` | per-item dynamic list (no delimiter encoding) | Non-null | `= [];` |
 | `array` (of objects) | `List<NestedClass>` | `NestedType[]` | sub-form list | Non-null | `= [];` |
 | `object` (nested) | `NestedClass` | `NestedType` | fieldset | `required NestedClass` (or `NestedClass?`) | None |
+
+### `additionalProperties`
+
+- When the schema object explicitly declares `"additionalProperties": false`, support it on the corresponding contract POCO by adding
+  `using System.Text.Json.Serialization;` and
+  `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` immediately before the contract class declaration.
+  ```csharp
+  using System.Text.Json.Serialization;
+
+  [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+  public class WishlistItem
+  {
+      // properties declared by the schema
+  }
+  ```
+  Apply this to the top-level DTO and to each corresponding nested contract class whose own schema explicitly sets `additionalProperties: false`.
+- Add an API mapper test that posts a known payload plus an unknown property and verifies the HTTP request is rejected (typically `400 Bad Request`) and no create/update repository operation occurs.
+- When `additionalProperties` is absent or defaults to no restriction, emit no attribute and preserve the default JSON behavior.
+- `additionalProperties: true` is permitted only as the default/unrestricted behavior and requires no annotation.
+- Any schema-valued `additionalProperties` definition (for example, `"additionalProperties": { "type": "string" }`) is unsupported; report the schema file and object/property path and do not silently implement a dictionary or drop the constraint.
 
 ---
 
 ## Status Sample Cleanup:
-Before starting the generation process, clean up the sample status entity from both backend and frontend to avoid conflicts with the new entities.
+Cleanup is permitted only during generation into a freshly bootstrapped `_output/{SolutionName}/` base. Before removing anything, confirm this is the current run's fresh bootstrap output and verify the exact template sample assets and references listed below are present. Remove only those positively identified template sample assets/references; this is not a general cleanup rule.
 
-- Remove any references to `Status` in test files, including dedicated test files for the sample entity, to avoid test failures related to the removed sample entity.
-- In backend: Remove `Template.Model/Status.cs`, `Template.Contract/Status.cs`, `StatusQueryHandler.cs`, `StatusCommandHandler.cs`, and `StatusMapper.cs`.
-- In frontend: Remove sample status files:
+- Remove the backend sample assets `{SolutionName}.Model/Status.cs`, `{SolutionName}.Contract/Status.cs`, `StatusQueryHandler.cs`, `StatusCommandHandler.cs`, and `StatusMapper.cs`.
+- Remove the known sample frontend assets:
   - `src/features/status/`
   - `app/status/`
   - `app/api/bff/status/`
-  - Remove `status` entry from `src/shared/bff/endpoints.ts`, `src/modules/smartadmin/navigation.ts`, and `proxy.ts`.
-- Remove any references to `Status` in routing, navigation, or other configuration files to ensure the sample entity is fully cleaned up.
+- Remove targeted sample references from copied registration/wiring files and the known Status test fixture files. Also remove the dedicated `Status` API/Application tests and frontend status test assets.
+- Specifically inspect and clean `tests/{SolutionName}.Api.Tests/TestHost/TestApiHost.cs`: remove the sample `Model.Status` object, `IRepository<Model.Status, string>` mock/setup, and `StatusQueryHandler` / `StatusCommandHandler` registrations. Do not remove the status field or enum in `UserRegistrationStatus` tests, authentication registration results, HTTP status assertions, or other unrelated status concepts.
+- Specifically inspect `tests/{SolutionName}.Application.Tests/Extensions/ServiceCollectionExtensionsTests.cs`: remove assertions and type references for the sample `StatusQueryHandler` / `StatusCommandHandler`; retain assertions for `UserQueryHandler`, `UserCommandHandler`, validators, authentication services, and schema-generated handlers as applicable.
+- Preserve unrelated `Status` names used by authentication or registration results, HTTP status metadata, authorization, and generic UI/session state. Do not blind-replace or globally delete every `Status` token.
+- Preserve existing authentication tests and auth metadata; Status cleanup must not reduce coverage or alter `/auth/*`, `User`, or `UserAccessInfo` behavior.
+- When mapping into an existing or nonfresh solution, do not delete, rename, or rewrite any `Status` assets, registrations, fixtures, or routes automatically. Treat them as user-owned. If the requested schema entity or generated route/registration collides with existing `Status` code, preserve the current files, explain the exact collision, and ask how to proceed before making conflicting changes.
+- If freshness or template ownership cannot be confirmed, do not clean up; report the ambiguity and ask before any destructive action.
 
 ## Layer-by-Layer Generation Rules
 
@@ -57,8 +87,9 @@ For every entity defined in the schema (e.g. `Wishlist`):
 - **Properties**:
   - Convert property names from camelCase / snake_case to **PascalCase**.
   - Add `required` keyword to properties listed in the schema's `required` array.
-  - Mark properties NOT in `required` as nullable (`?`).
-  - Arrays are initialized to empty list `= [];`.
+  - Mark properties NOT in `required` as nullable (`?`) unless the template's established conventions require a non-null collection or value object.
+  - Primitive and object properties that are absent from `required` must be nullable in C# and optional in TypeScript.
+  - Arrays are non-null collection properties initialized to empty list `= [];`; map requiredness on array item types, not by making the collection nullable.
   - Nested objects become separate classes declared in the same file or adjacent files.
 
 #### Example:
@@ -234,6 +265,10 @@ services.AddScoped<{EntityName}CommandHandler>();
 
 Create `{EntityName}Mapper.cs` with collection/item GET, POST, PUT, and DELETE endpoints using the existing template contracts: `ApiHandler.HandleEndpointAsync`, `Results`, `QuerySingle<T>(id)`, `QueryMany<T>()`, `Command<T>(value, operation)`, and `ApiHandler.HandleResult`. Use the Contract DTO at the HTTP boundary and preserve the template's current authorization metadata pattern; test generation MUST NOT change route security behavior. Routes use the lowercase singular entity name.
 
+Match the Status mapper's protection and metadata conventions: every CRUD route is `.RequireAuthorization()`, and each route should have a stable `WithName`, `Produces`, and `Produces<ErrorResult>` metadata as appropriate. POST returns `Results.Created(location, created.Id)` as the created string ID, matching the existing Status endpoint; do not silently change it to an entity object or an arbitrary wrapper.
+
+In the POST and PUT route bodies, replace `Name` and `Labels` below with every applicable property from the actual schema (required nonnullable strings and all nonnullable arrays):
+
 ```csharp
 using {SolutionName}.Api.Handlers;
 using {SolutionName}.Application.Commands;
@@ -255,6 +290,10 @@ public static class {EntityName}Mapper
                 var result = await handler.HandleAsync(new QueryMany<EntityContract>(), ct);
                 return Results.Ok(result);
             }))
+            .RequireAuthorization()
+            .WithName("Get{EntityName}")
+            .Produces<IEnumerable<EntityContract>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
             .WithTags("{EntityName}");
 
         app.MapGet("/{entityname}/{id}", (string id, {EntityName}QueryHandler handler, CancellationToken ct) =>
@@ -263,35 +302,75 @@ public static class {EntityName}Mapper
                 var result = await handler.HandleAsync(new QuerySingle<EntityContract>(id), ct);
                 return Results.Ok(result);
             }))
+            .RequireAuthorization()
+            .WithName("Get{EntityName}ById")
+            .Produces<EntityContract>(StatusCodes.Status200OK)
+            .Produces<ErrorResult>(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status401Unauthorized)
             .WithTags("{EntityName}");
 
         app.MapPost("/{entityname}", ([FromBody] EntityContract payload, {EntityName}CommandHandler handler, CancellationToken ct) =>
             ApiHandler.HandleEndpointAsync(async () =>
             {
+                if (payload.Name is null ||
+                    payload.Labels is null ||
+                    payload.Labels.Any(label => label is null))
+                {
+                    return Results.BadRequest(ApiHandler.MapErrorResult("Required string and array fields cannot be null."));
+                }
+
                 var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Create), ct);
                 var created = ApiHandler.HandleResult(result);
-                return Results.Created($"/{entityname}/{created.Id}", new Result<string>(created.Id));
+                return Results.Created($"/{entityname}/{created.Id}", created.Id);
             }))
+            .RequireAuthorization()
+            .WithName("Add{EntityName}")
+            .Produces<string>(StatusCodes.Status201Created)
+            .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
             .WithTags("{EntityName}");
 
         app.MapPut("/{entityname}/{id}", (string id, [FromBody] EntityContract payload, {EntityName}CommandHandler handler, CancellationToken ct) =>
             ApiHandler.HandleEndpointAsync(async () =>
             {
+                if (payload.Name is null ||
+                    payload.Labels is null ||
+                    payload.Labels.Any(label => label is null))
+                {
+                    return Results.BadRequest(ApiHandler.MapErrorResult("Required string and array fields cannot be null."));
+                }
+
                 payload.Id = id;
                 var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Update), ct);
                 ApiHandler.HandleResult(result);
                 return Results.NoContent();
             }))
+            .RequireAuthorization()
+            .WithName("Update{EntityName}")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResult>(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status401Unauthorized)
             .WithTags("{EntityName}");
 
         app.MapDelete("/{entityname}/{id}", (string id, {EntityName}CommandHandler handler, CancellationToken ct) =>
             ApiHandler.HandleEndpointAsync(async () =>
             {
-                var payload = new EntityContract { Id = id /* initialize required schema properties as needed */ };
+                var payload = new EntityContract
+                {
+                    Id = id
+                    // Initialize required C# properties with default! so the delete command can be constructed.
+                };
                 var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Delete), ct);
                 ApiHandler.HandleResult(result);
                 return Results.NoContent();
             }))
+            .RequireAuthorization()
+            .WithName("Delete{EntityName}")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ErrorResult>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResult>(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status401Unauthorized)
             .WithTags("{EntityName}");
 
         return app;
@@ -308,6 +387,8 @@ app.Map{EntityName}Endpoint();
 ### 6. Backend Test Projects
 
 The project-generation workflow creates three xUnit test projects under root `tests/`: `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`. For every entity from every input schema, add its own query-handler, command-handler, and mapper tests to the existing Application/API test projects using Moq `Mock<T>` for replaceable dependencies; do not create a project per entity. Account for all entities regardless of their number, and add meaningful tests in the corresponding backend test project for any other generated behavior-bearing classes associated with each entity. Do not add trivial tests solely for properties of data-only models or DTOs.
+
+Frontend test assets are not part of the base scaffold or schema mapping output: do not copy, generate, or adapt frontend unit, E2E, visual snapshot, or Playwright test assets. Generate and retain backend tests only, even when the React frontend is enabled.
 
 #### Application handler tests
 
@@ -326,6 +407,9 @@ Generate `{EntityName}MapperTests.cs` under `{SolutionName}.Api.Tests/Endpoints/
 - Use `Microsoft.AspNetCore.TestHost` with a test-built `WebApplication`; invoke the generated mapper extension and register real generated handlers with Moq-backed repositories.
 - Exercise collection/item reads, create, update, and delete through HTTP requests. Assert status codes, representative JSON/result payloads, and relevant repository calls.
 - Cover missing-resource and collaborator/application errors according to the generated handler and `ApiHandler` behavior. Preserve, and test where relevant, the existing mapper authorization configuration rather than changing it for testability.
+- When the entity or nested contract schema explicitly declares `additionalProperties: false`, include an HTTP test that sends an unknown property and asserts rejection (typically `400 Bad Request`) with no create/update repository call.
+- For each schema-required nonnullable string and each nonnullable array property, add focused HTTP tests for POST and PUT payloads that explicitly set the property to `null`; assert `400 Bad Request` and verify the corresponding repository Add/Update call does not occur. The generated mapper must perform these checks locally before calling the command handler.
+- For each primitive array whose schema item type disallows null, add focused POST and PUT HTTP tests with a `null` array element; assert `400 Bad Request` and verify the corresponding repository Add/Update call does not occur. Generate a route-local `Any(item => item is null)` check before handler invocation.
 - Run without MongoDB, network services, or the frontend. The same tests are generated when `--no-frontend` is selected.
 
 If coverage is collected, the combined coverage report must include schema-generated handlers/mappers compiled into the in-scope Application/API assemblies; never exclude production source merely because it was generated. No generated-solution coverage threshold is required.
@@ -468,6 +552,9 @@ async function apiRequestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function apiRequestText(path: string, init?: RequestInit): Promise<string> {
   const response = await performApiRequest(path, init);
+  if (response.status === 204) {
+    return "";
+  }
   return response.text();
 }
 
@@ -576,7 +663,12 @@ export function useDelete{EntityName}Mutation() {
 ```
 
 5. **`src/features/{entityname}/components/`**:
-- **`{EntityName}Form.tsx`**: Controlled form with field inputs corresponding to schema properties, error state, and submit callback.
+- **`{EntityName}Form.tsx`**: Controlled form with field inputs corresponding to schema properties, error state, and submit callback. Form state and conversion to/from the API DTO must preserve every schema-valid value without lossy roundtrips:
+  - For arrays of strings, represent each element independently (add/remove item controls or an equivalent lossless editor). Never serialize by comma-joining or parse by comma-splitting; commas and empty strings are valid values, and `[]` must remain distinct from `[""]`.
+  - On edit, do not trim or coerce schema-valid strings; preserve whitespace and distinguish an empty optional string (`""`) from an unset/omitted value.
+  - For optional booleans, retain three states: unset, `true`, and `false`. Use a tri-state control (for example, an explicit unset/true/false select or a checkbox with a clear action). Omit the field from the request only when unset; preserve and submit `false` explicitly.
+  - For `date-time` values, preserve the original ISO string including seconds, fractional seconds, and timezone/offset during edit/load/submit. Do not round-trip through JavaScript `Date`, `toISOString()`, or a minute-precision `datetime-local` value if that changes precision or offset. Use a text-based ISO editor or another control that demonstrably retains the complete value.
+  - Before completing frontend mapping, verify representative roundtrips for string-array values containing commas and empty strings, optional boolean unset versus false, and a date-time with seconds, fractional precision, and offset. The generated-solution policy remains backend-tests-only; do not create frontend test assets for these checks.
 - **`{EntityName}CreateCard.tsx`**: Renders `{EntityName}Form`, calls `useCreate{EntityName}Mutation()`, displays `Modal` for success/error feedback, and navigates back to `/{entityname}` on success.
 - **`{EntityName}EditCard.tsx`**: Loads item with `use{EntityName}ByIdQuery(id)`, renders `{EntityName}Form` populated with initial values, calls `useUpdate{EntityName}Mutation()`, and displays feedback modals.
 - **`{EntityName}ListTable.tsx`**: Displays a responsive, paginated table using `use{EntityName}ListQuery()` with search filter, sort, delete action modal, and action links to `/{entityname}/create` and `/{entityname}/edit/{id}`.

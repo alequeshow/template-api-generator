@@ -22,8 +22,15 @@ Welcome to the `.agents` knowledge and capabilities center for the **Template AP
 - Consult [`project-structure.md`](./project-structure.md). It outlines project dependencies, CQRS setup, MongoDB persistence, and the built-in authentication/security system.
 
 ### 2. When asked to scaffold or generate a new solution from a JSON schema:
+- Run `python -m scripts.generate_base --solution-name NAME [--no-frontend]` from the repository root. This is mandatory; do not manually reconstruct or copy/rebrand the base template.
+- The command writes `_output/NAME/` and refuses to modify a destination that already exists. On a publish failure it may retain a `GENERATION-INCOMPLETE-<token>.txt` marker and staging path; inspect and remove the incomplete destination manually before retrying. Never use an overwrite or reconstruct fallback.
 - Follow [`skills/generate-project/SKILL.md`](./skills/generate-project/SKILL.md).
 - Use [`skills/schema-mapper/SKILL.md`](./skills/schema-mapper/SKILL.md) for generating the entity-specific code across all layers.
+- Preserve `Template.Security` as the generated security project/authentication subsystem and keep the actual template configuration key `MongoConfiguration__ConnectionString` and Docker port `5203`.
+- Remove sample `Status` assets only from a freshly bootstrapped output after confirming they are the exact template assets; in an existing/nonfresh solution, preserve all `Status` code and ask about collisions before changes.
+- Clean shared `TestApiHost` sample-Status fixtures and the DI extension test's sample-Status handler assertion explicitly; do not broad-replace unrelated `Status` identifiers.
+- Generated CRUD routes must keep `.RequireAuthorization()`; test and frontend wiring must not change route protection.
+- Do not copy or generate frontend test assets; retain the existing three backend test projects and add only per-entity backend behavior tests.
 - Work silently on the file system; create files directly without chat output saturation.
 
 ### 3. When asked to create or map new entities from a JSON schema into an existing solution:

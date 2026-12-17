@@ -54,8 +54,34 @@ dotnet test ApiGenerator.sln --no-build
 
 You don't need to generate a solution to run the reference application. If you want to create your own solution from a JSON schema, here's where to start:
 
+- Run the deterministic base scaffold from the repository root:
+
+  ```text
+  python -m scripts.generate_base --solution-name NAME
+  # API-only: python -m scripts.generate_base --solution-name NAME --no-frontend
+  ```
+
+  The output is `_output/NAME/`; the destination must not already exist. The command fails instead of overwriting or merging. If it fails, do not reconstruct the base project manually.
+
+  The bootstrap derives collision-resistant names from the exact solution name: lowercase/sanitized 40-character prefix, then `-` and the first 10 lowercase SHA-256 hex characters. Use hyphens in the package slug, underscores in container/database names, `_mongodb` for Mongo container, and `_db` for Mongo DB. For example, `Alequeshow.Gamehud` becomes package `alequeshow-gamehud-d7824729eb-frontend`, API container `alequeshow_gamehud_d7824729eb`, Mongo container `alequeshow_gamehud_d7824729eb_mongodb`, and Mongo DB `alequeshow_gamehud_d7824729eb_db`.
+
+  Bootstrap removes `UserSecretsId` from copied projects. Before using `dotnet user-secrets` for a direct API run, initialize secrets for the generated API project first:
+
+  ```text
+  cd _output/NAME
+  dotnet user-secrets init --project src/NAME.Api/NAME.Api.csproj
+  dotnet user-secrets set "Authorization:JwtSettings:Secret" "<local-JWT-secret>" --project src/NAME.Api/NAME.Api.csproj
+  dotnet run --project src/NAME.Api/NAME.Api.csproj
+  ```
+
+  Do not run this direct API process at the same time as `docker compose up --build`; Docker Compose already starts the API once.
+
 - Follow [.agents/skills/generate-project/SKILL.md](.agents/skills/generate-project/SKILL.md) for project scaffolding.
 - Follow [.agents/skills/schema-mapper/SKILL.md](.agents/skills/schema-mapper/SKILL.md) for mapping schemas across the domain, contracts, handlers, API, and frontend.
+- `schema-mapper` owns targeted sample `Status` cleanup only in freshly bootstrapped output after confirming template ownership. In existing/nonfresh solutions it preserves all `Status` code and asks about collisions before changes. It also owns schema-dependent entities/wiring while preserving authentication, generated backend test projects, and per-entity behavior tests.
+- Explicit `"additionalProperties": false` is supported by annotating corresponding contract types with `System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow` and testing unknown-property rejection. Absent/default and `true` values add no restriction. Schema-valued `additionalProperties` objects and unsupported constructs such as `$ref`, composition keywords, tuple arrays, or unknown formats must be reported with their file/entity/property location rather than silently inferred or omitted.
+- Generated C#/TypeScript optionality is not full JSON Schema validation or a guarantee of exact conformance: for example, an optional string's nullable C# DTO may accept explicit JSON `null`. If strict rejection of schema-invalid requests is required, stop and report this limitation unless runtime validation is implemented and tested.
+- Frontend test assets, local `.env.local` secrets, caches, and build output are not copied or generated. When frontend output is enabled, the generated solution retains backend tests only, with no frontend unit/E2E suite.
 - Use an example from [sample-schemas](sample-schemas) as schema input.
 
 ## Spec Kit workflow

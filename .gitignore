@@ -86,6 +86,7 @@ coverage/
 .DS_Store
 Thumbs.db
 
-# Spec Kit Python runtime cache
-.specify/scripts/python/__pycache__/
+# Python runtime cache
+__pycache__/
+*.py[cod]
 TestResults/
