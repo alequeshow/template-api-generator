@@ -65,12 +65,14 @@ You don't need to generate a solution to run the reference application. If you w
 
   The bootstrap derives collision-resistant names from the exact solution name: lowercase/sanitized 40-character prefix, then `-` and the first 10 lowercase SHA-256 hex characters. Use hyphens in the package slug, underscores in container/database names, `_mongodb` for Mongo container, and `_db` for Mongo DB. For example, `Alequeshow.Gamehud` becomes package `alequeshow-gamehud-d7824729eb-frontend`, API container `alequeshow_gamehud_d7824729eb`, Mongo container `alequeshow_gamehud_d7824729eb_mongodb`, and Mongo DB `alequeshow_gamehud_d7824729eb_db`.
 
-  Bootstrap removes `UserSecretsId` from copied projects. Before using `dotnet user-secrets` for a direct API run, initialize secrets for the generated API project first:
+  Bootstrap removes `UserSecretsId` from copied projects. Before using `dotnet user-secrets` for a direct API run, start MongoDB separately and configure both the JWT and MongoDB connection-string secrets:
 
   ```text
   cd _output/NAME
+  docker compose up -d mongodb
   dotnet user-secrets init --project src/NAME.Api/NAME.Api.csproj
   dotnet user-secrets set "Authorization:JwtSettings:Secret" "<local-JWT-secret>" --project src/NAME.Api/NAME.Api.csproj
+  dotnet user-secrets set "MongoConfiguration:ConnectionString" "mongodb://appuser:<local-Mongo-password>@localhost:27017/<mongo-db-name>?authSource=<mongo-db-name>" --project src/NAME.Api/NAME.Api.csproj
   dotnet run --project src/NAME.Api/NAME.Api.csproj
   ```
 

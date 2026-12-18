@@ -23,6 +23,19 @@ class GenerateBaseTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_review_guidance_covers_required_delete_and_mongo_direct_run(self):
+        schema_mapper = (ROOT / ".agents/skills/schema-mapper/SKILL.md").read_text()
+        self.assertIn("initialize every property declared with C# `required`", schema_mapper)
+        self.assertIn("Enumerate required contract properties", schema_mapper)
+        self.assertIn("Do not leave an explanatory comment", schema_mapper)
+
+        generator_skill = (ROOT / ".agents/skills/generate-project/SKILL.md").read_text()
+        readme = (ROOT / "README.md").read_text()
+        for content in (generator_skill, readme):
+            self.assertIn("MongoConfiguration:ConnectionString", content)
+        self.assertIn("docker compose up -d mongodb", generator_skill)
+        self.assertIn("docker compose up -d mongodb", readme)
+
     def test_complete_scaffold_and_deterministic_rebranding(self):
         name = "Alequeshow.Gamehud"
         source = ROOT / "src/Template.Api/Template.Api.csproj"

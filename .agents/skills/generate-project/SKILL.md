@@ -314,8 +314,10 @@ Upon completing generation, report:
 
   # Alternative direct API run (do not run it simultaneously with Docker Compose)
   cd _output/{SolutionName}
+  docker compose up -d mongodb
   dotnet user-secrets init --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
   dotnet user-secrets set "Authorization:JwtSettings:Secret" "<local-JWT-secret>" --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
+  dotnet user-secrets set "MongoConfiguration:ConnectionString" "mongodb://appuser:<local-Mongo-password>@localhost:27017/{mongo-db-name}?authSource={mongo-db-name}" --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
   dotnet run --project src/{SolutionName}.Api/{SolutionName}.Api.csproj
 
   # Start Frontend separately (if included)

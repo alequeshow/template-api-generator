@@ -269,6 +269,17 @@ Match the Status mapper's protection and metadata conventions: every CRUD route 
 
 In the POST and PUT route bodies, replace `Name` and `Labels` below with every applicable property from the actual schema (required nonnullable strings and all nonnullable arrays):
 
+For the DELETE template below, initialize every property declared with C# `required` in the generated contract, not only `Id`. The DELETE operation only uses `Id`; the remaining values are compile-safe construction defaults and must not change the HTTP contract or be sent by the caller. Use the following type-specific defaults:
+- `string`: `string.Empty`
+- `decimal`: `0m`
+- `int`: `0`
+- `bool`: `false`
+- `DateTime`: `default`
+- collection: `=[]`
+- nested contract: construct a nested instance and initialize each of its `required` members recursively
+
+Enumerate required contract properties from the actual schema before emitting the mapper. Do not leave an explanatory comment or a placeholder such as `/* initialize required properties */` in the final generated code. For example, if `Title`, `Quantity`, and `Items` are required, emit `Title = string.Empty`, `Quantity = 0`, and `Items = []` instead of only `Id = id`. Add or update a generated-route compile test for DELETE so missing required-member initialization is caught.
+
 ```csharp
 using {SolutionName}.Api.Handlers;
 using {SolutionName}.Application.Commands;
@@ -358,8 +369,18 @@ public static class {EntityName}Mapper
             {
                 var payload = new EntityContract
                 {
-                    Id = id
-                    // Initialize required C# properties with default! so the delete command can be constructed.
+                    Id = id,
+                    // Initialize every actual required member, for example:
+                    // RequiredString = string.Empty,
+                    // RequiredNumber = 0,
+                    // RequiredDecimal = 0m,
+                    // RequiredBoolean = false,
+                    // RequiredDateTime = default,
+                    // RequiredList = [],
+                    // RequiredNested = new RequiredNestedContract
+                    // {
+                    //     RequiredNestedString = string.Empty
+                    // }
                 };
                 var result = await handler.HandleAsync(new Command<EntityContract>(payload, CommandOperation.Delete), ct);
                 ApiHandler.HandleResult(result);
