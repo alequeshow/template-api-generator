@@ -32,7 +32,10 @@ pwsh -NoProfile -File tests/verify-ci-gate.ps1
 ```powershell
 dotnet restore ApiGenerator.sln
 dotnet build ApiGenerator.sln --no-restore
-dotnet test ApiGenerator.sln --no-build --no-restore --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory artifacts/backend-test-results -p:TestingPlatformDotnetTestSupport=false
+dotnet test --solution ApiGenerator.sln --no-build --no-restore
+foreach ($project in @("Template.Api.Tests", "Template.Application.Tests", "Template.Security.Tests")) {
+    dotnet test --project "tests/$project/$project.csproj" --no-build --no-restore -- --coverlet --results-directory "$PWD/artifacts/backend-test-results/$project"
+}
 ```
 
 ```powershell

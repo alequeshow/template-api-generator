@@ -1,0 +1,11 @@
+{
+  "platformOptions": {
+    "Coverlet": {
+      "include": "[Template.Api]*,[Template.Application]*,[Template.Security]*",
+      "excludeByAttribute": "GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute",
+      "excludeByFile": "**/obj/**/*.cs,**/bin/**/*.cs,**/*AssemblyInfo.cs",
+      "format": "cobertura",
+      "includeTestAssembly": false
+    }
+  }
+}

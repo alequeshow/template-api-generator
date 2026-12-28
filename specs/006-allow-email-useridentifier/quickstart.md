@@ -11,7 +11,7 @@
 From the repository root:
 
 ```powershell
-dotnet test tests/Template.Application.Tests/Template.Application.Tests.csproj --filter "FullyQualifiedName~UserValidatorTests|FullyQualifiedName~UserIdentifierTests"
+dotnet test --project tests/Template.Application.Tests/Template.Application.Tests.csproj -- --filter-class Template.Application.Tests.Validators.UserValidatorTests Template.Application.Tests.Validators.UserIdentifierTests
 ```
 
 ## Validation scenarios
@@ -43,5 +43,5 @@ dotnet test tests/Template.Application.Tests/Template.Application.Tests.csproj -
 ## Full backend check
 
 ```powershell
-dotnet test ApiGenerator.sln
+dotnet test --solution ApiGenerator.sln
 ```

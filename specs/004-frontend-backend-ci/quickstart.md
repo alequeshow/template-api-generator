@@ -24,8 +24,10 @@ Run from the repository root:
 ```powershell
 dotnet restore ApiGenerator.sln
 dotnet build ApiGenerator.sln --no-restore
-dotnet test ApiGenerator.sln --no-build --collect:"XPlat Code Coverage" --settings tests\coverage.runsettings --results-directory artifacts\backend-test-results -p:TestingPlatformDotnetTestSupport=false
-reportgenerator "-reports:artifacts\backend-test-results\**\coverage.cobertura.xml" "-targetdir:artifacts\backend-coverage" "-reporttypes:Cobertura;TextSummary"
+foreach ($project in @("Template.Api.Tests", "Template.Application.Tests", "Template.Security.Tests")) {
+    dotnet test --project "tests/$project/$project.csproj" --no-build --no-restore -- --coverlet --results-directory "$PWD/artifacts/backend-test-results/$project"
+}
+reportgenerator "-reports:artifacts\backend-test-results\**\coverage.cobertura*.xml" "-targetdir:artifacts\backend-coverage" "-reporttypes:Cobertura;TextSummary"
 pwsh tests\validate-coverage.ps1 -ReportPath artifacts\backend-coverage\Cobertura.xml -MinimumCoverage 80
 ```
 

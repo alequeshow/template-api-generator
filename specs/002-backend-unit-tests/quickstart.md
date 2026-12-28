@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- .NET 9 SDK compatible with the repository's `net9.0` projects.
+- .NET 10 SDK compatible with the repository's `net10.0` projects.
 - NuGet access for restoring xUnit, Moq, ASP.NET Core TestHost, and Coverlet packages.
 - ReportGenerator available as a .NET global/local tool for merging the three Cobertura reports.
 
@@ -18,9 +18,9 @@ From the repository root, restore the template solution and run each test projec
 
 ```powershell
 dotnet restore ApiGenerator.sln
-dotnet test tests\Template.Api.Tests\Template.Api.Tests.csproj
-dotnet test tests\Template.Application.Tests\Template.Application.Tests.csproj
-dotnet test tests\Template.Security.Tests\Template.Security.Tests.csproj
+dotnet test --project tests\Template.Api.Tests\Template.Api.Tests.csproj
+dotnet test --project tests\Template.Application.Tests\Template.Application.Tests.csproj
+dotnet test --project tests\Template.Security.Tests\Template.Security.Tests.csproj
 ```
 
 Expected result: each project builds and all its xUnit tests pass without starting MongoDB or another external service.
@@ -40,21 +40,22 @@ Record the review outcome and any missing instruction. This review does not gene
 
 ```powershell
 dotnet build ApiGenerator.sln --no-restore
-dotnet test ApiGenerator.sln --no-build
+dotnet test --solution ApiGenerator.sln --no-build
 ```
 
 Expected result: the template solution builds with all three test projects included, then all tests pass. Frontend tests are not part of this solution test scope.
 
 ## Verify combined line coverage
 
-Implementation should add `tests\coverage.runsettings` to include only `Template.Api`, `Template.Application`, and `Template.Security` production assemblies and exclude test/compiler-generated/build-output code. Each test project should use the VSTest-compatible Coverlet collector. Generated solutions adapt the filters to `{SolutionName}.Api`, `{SolutionName}.Application`, and `{SolutionName}.Security`; if generated coverage is collected, include schema-generated production source in the API/Application denominator.
+The `tests\testconfig.json` configuration includes only `Template.Api`, `Template.Application`, and `Template.Security` production assemblies and excludes test/generated/build-output code. Each test project uses the Coverlet Microsoft.Testing.Platform extension. Generated solutions adapt the filters to `{SolutionName}.Api`, `{SolutionName}.Application`, and `{SolutionName}.Security`; if generated coverage is collected, include schema-generated production source in the API/Application denominator.
 
 Collect all three reports and merge them:
 
 ```powershell
-if (Test-Path -LiteralPath TestResults) { Remove-Item -LiteralPath TestResults -Recurse -Force }
-dotnet test ApiGenerator.sln --collect:"XPlat Code Coverage" --settings tests\coverage.runsettings --results-directory TestResults
-reportgenerator "-reports:TestResults\**\coverage.cobertura.xml" "-targetdir:TestResults\Coverage" "-reporttypes:Html;TextSummary;Cobertura"
+foreach ($project in @("Template.Api.Tests", "Template.Application.Tests", "Template.Security.Tests")) {
+    dotnet test --project "tests/$project/$project.csproj" -- --coverlet --results-directory "$PWD/TestResults/$project"
+}
+reportgenerator "-reports:TestResults\**\coverage.cobertura*.xml" "-targetdir:TestResults\Coverage" "-reporttypes:Html;TextSummary;Cobertura"
 ```
 
 Expected result: inspect `TestResults\Coverage\Summary.txt` (and the merged Cobertura report) and confirm **combined line coverage for the three in-scope production assemblies is at least 80%**. The report must not count tests or other projects, and ordinary production source must not be excluded to inflate the percentage. A result below 80% fails the feature criterion; investigate uncovered behavior or document genuine constraints without changing production code.
