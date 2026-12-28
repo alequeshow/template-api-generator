@@ -40,9 +40,9 @@
 
 ## Phase 3: User Story 1 - Run CI without deprecated-runtime warnings (Priority: P1) 🎯 MVP
 
-**Goal**: Replace every named Node.js 20 action reference in the frontend and backend jobs while preserving existing CI inputs and behavior
+**Goal**: Replace every named Node.js 20 action reference in the changes, frontend, and backend jobs while preserving existing CI inputs and behavior
 
-**Independent Test**: Run the frontend and backend workflow jobs and confirm zero deprecation warnings for the four named action types while build, test, coverage, artifact, and CI-gate outcomes remain successful
+**Independent Test**: Run a pull-request workflow with the changes, frontend, and backend jobs and confirm zero deprecation warnings for the five named action types while path selection, build, test, coverage, artifact, and CI-gate outcomes remain correct.
 
 ### Implementation for User Story 1
 
@@ -65,8 +65,11 @@
 - [X] T012 Run `pwsh -NoProfile -File tests/verify-ci-gate.ps1` from the repository root
 - [X] T013 Run the backend validation commands from `specs/007-update-ci-actions/quickstart.md`, including restore, build, and test/coverage generation
 - [X] T014 Run the frontend validation commands from `specs/007-update-ci-actions/quickstart.md`, including `npm ci`, build, and test coverage
-- [ ] T015 Inspect a pull-request or `main` workflow run and confirm zero Node.js 20 deprecation warnings for checkout, setup-node, setup-dotnet, and upload-artifact in `.github/workflows/ci.yml`
-- [ ] T016 Confirm frontend/backend build status, test status, coverage threshold, CI gate, and coverage artifacts remain successful for the workflow in `.github/workflows/ci.yml`
+- [ ] T015 Inspect an applicable pull-request workflow run and confirm that `paths-filter` executed and no Node.js 20 warnings name it, checkout, setup-node, setup-dotnet, or upload-artifact in `.github/workflows/ci.yml`
+- [ ] T016 Confirm changes-job selection outputs, frontend/backend build status, test status, coverage threshold, CI gate, and coverage artifacts remain correct for the workflow in `.github/workflows/ci.yml`
+- [X] T017 [US1] Verify upstream v4 runtime and filter input/output compatibility, then upgrade `dorny/paths-filter` from `@v3` to `@v4` without changing filters or selection logic in `.github/workflows/ci.yml`
+- [X] T018 Verify the `paths-filter@v4` reference and unchanged workflow configuration, validate YAML with available tooling, and run `pwsh -NoProfile -File tests/verify-ci-gate.ps1`
+- [ ] T019 Where suitable GitHub Actions runs are available, verify single-application pull-request selection and both-application `main` push selection for `.github/workflows/ci.yml`; record run links and outcomes
 
 ---
 
@@ -87,7 +90,8 @@
 
 - T005-T010 update `.github/workflows/ci.yml`; perform them sequentially to avoid overlapping edits
 - T011 verifies all action-reference replacements
-- T012-T016 validate the workflow locally and in GitHub Actions
+- T017 covers the subsequently reported `paths-filter` warning; T018 verifies the update locally.
+- T012-T016 and T019 validate the workflow locally and in GitHub Actions; hosted checks remain pending until suitable runs can be inspected.
 
 ---
 
@@ -96,7 +100,7 @@
 - T001-T002 can be reviewed independently, but T003-T004 establish the same baseline.
 - No implementation task is marked `[P]` because all user-story implementation tasks edit the same workflow file.
 - T013 and T014 can run in parallel after T011 because they independently target the backend and frontend validation surfaces.
-- T015-T016 require the GitHub Actions run to finish before log and artifact review.
+- T015-T016 require an applicable pull-request run to finish before log and artifact review. T019 requires suitable additional runs.
 
 ---
 
@@ -116,13 +120,13 @@ T014: Frontend npm ci/build/test coverage in src/Template.Frontend/Template.Fron
 1. Complete Phase 1: Setup
 2. Complete Phase 2: Foundational
 3. Complete Phase 3: User Story 1
-4. **STOP and VALIDATE**: Run T011-T016 and inspect independent frontend/backend results
+4. **STOP and VALIDATE**: Run T011-T019 as applicable and inspect changes and frontend/backend results
 5. Deploy/demo the warning-free workflow change when validation passes
 
 ### Incremental Delivery
 
 1. Establish and verify the existing CI baseline
-2. Update the four action types in the single workflow file
+2. Update the five action types in the single workflow file
 3. Search for deprecated majors
 4. Run local repository and application checks
 5. Verify GitHub Actions logs and retained artifacts

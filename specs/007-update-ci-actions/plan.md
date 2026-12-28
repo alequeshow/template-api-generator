@@ -6,13 +6,13 @@
 
 ## Summary
 
-Update only the GitHub Actions references implicated by the CI Node.js 20 deprecation warnings in `.github/workflows/ci.yml`. The current action invocations will be moved to releases whose `action.yml` manifests use Node.js 24: `actions/checkout` v7, `actions/setup-node` v7, `actions/setup-dotnet` v6, and `actions/upload-artifact` v7. Existing inputs and workflow logic will remain unchanged so backend and frontend build, test, coverage, and artifact behavior are preserved.
+Update only the GitHub Actions references implicated by the CI Node.js 20 deprecation warnings in `.github/workflows/ci.yml`. The action invocations use releases whose `action.yml` manifests declare Node.js 24: `actions/checkout` v7, `actions/setup-node` v7, `actions/setup-dotnet` v6, `actions/upload-artifact` v7, and `dorny/paths-filter` v4. Existing inputs and workflow logic remain unchanged so path selection, backend and frontend build, test, coverage, and artifact behavior are preserved.
 
 ## Technical Context
 
 **Language/Version**: YAML workflows; Node.js 22 configured for frontend application builds; .NET 10 configured for backend builds
 
-**Primary Dependencies**: GitHub Actions: checkout, setup-node, setup-dotnet, upload-artifact
+**Primary Dependencies**: GitHub Actions: checkout, setup-node, setup-dotnet, upload-artifact, paths-filter
 
 **Storage**: N/A (workflow artifacts remain in GitHub Actions)
 
@@ -24,9 +24,9 @@ Update only the GitHub Actions references implicated by the CI Node.js 20 deprec
 
 **Performance Goals**: No material increase; preserve existing workflow time and artifact outputs
 
-**Constraints**: Update only the named action references; preserve triggers, permissions, job dependencies, inputs, coverage thresholds, and artifact names
+**Constraints**: Update only the named action references; preserve triggers, permissions, filter patterns, job selection and dependencies, inputs, coverage thresholds, and artifact names. Validate paths-filter on a pull request because the step is skipped on pushes.
 
-**Scale/Scope**: One `.github/workflows/ci.yml` file affecting the frontend and backend jobs
+**Scale/Scope**: One `.github/workflows/ci.yml` file affecting the changes, frontend, and backend jobs
 
 ## Constitution Check
 

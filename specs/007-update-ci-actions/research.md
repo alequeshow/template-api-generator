@@ -32,10 +32,16 @@
   - Pin `@v5` or `@v6`: rejected because v7 is the current Node.js 24 release line.
 - **Compatibility**: Frontend and backend artifact names and paths remain unchanged.
 
+## Decision: Upgrade paths-filter to `dorny/paths-filter@v4`
+
+- **Rationale**: The [v3 manifest](https://raw.githubusercontent.com/dorny/paths-filter/v3/action.yml) declares `node20`; the [v4 manifest](https://raw.githubusercontent.com/dorny/paths-filter/v4/action.yml) declares `node24`. The [v4.0.0 release](https://github.com/dorny/paths-filter/releases/tag/v4.0.0) identifies the runtime update.
+- **Compatibility**: The v4 manifest retains the `filters` input and the `some` predicate default. The [upstream documentation](https://github.com/dorny/paths-filter) describes filter-name outputs and pull-request API-based classification with `pull-requests: read`. Preserve the existing filters, permissions, and output references.
+- **Verification**: Exercise an actual pull request; the workflow skips this action on pushes to `main`.
+
 ## Validation Approach
 
 The implementation should update all matching action references in `.github/workflows/ci.yml`, then prove the result by:
 
 - Searching the workflow for every occurrence of the named actions and confirming no deprecated Node.js 20 major reference remains.
 - Running repository CI gate validation scripts and local build/test commands where available.
-- Running the backend and frontend jobs in GitHub Actions and inspecting run logs for zero deprecation warnings for the four named action types.
+- Running the changes, backend, and frontend jobs on a pull request in GitHub Actions and inspecting job annotations and logs for zero deprecation warnings for the five named action types.

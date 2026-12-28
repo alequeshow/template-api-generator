@@ -14,10 +14,11 @@
    - `actions/setup-node@v7`
    - `actions/setup-dotnet@v6`
    - `actions/upload-artifact@v7`
-2. Confirm every frontend and backend invocation is covered:
+   - `dorny/paths-filter@v4`
+2. Confirm the changes, frontend, and backend invocations are covered:
 
 ```powershell
-Select-String -Path .github/workflows/ci.yml -Pattern 'actions/(checkout|setup-node|setup-dotnet|upload-artifact)@'
+Select-String -Path .github/workflows/ci.yml -Pattern '(actions/(checkout|setup-node|setup-dotnet|upload-artifact)|dorny/paths-filter)@'
 ```
 
 3. Run the repository CI gate verification:
@@ -44,11 +45,15 @@ Pop-Location
 
 ## GitHub Actions verification
 
-Run a pull request workflow or push to `main` that executes both jobs. Open the backend and frontend job logs and verify:
+Run a pull request targeting `main` that includes the workflow change and executes both application jobs. A push to `main` skips the filter step and cannot verify its warning. Inspect the changes, backend, and frontend jobs and their annotations and logs:
 
+- The `Classify pull request changes` step executed without a Node.js 20 deprecation warning for `dorny/paths-filter`, and the frontend and backend selection outputs match the changed paths.
 - No Node.js 20 deprecation warning is emitted for checkout.
 - No Node.js 20 deprecation warning is emitted for setup-node or setup-dotnet.
 - No Node.js 20 deprecation warning is emitted for upload-artifact.
 - Frontend build and tests complete with their existing coverage report.
 - Backend build and tests complete with their existing coverage artifact.
 - The CI gate reports success for the selected jobs.
+- Both existing coverage artifacts are present.
+
+Where an appropriate run is available, also confirm that a pull request changing only one application selects only that application, and that a push to `main` selects both. Record the run links and outcomes; leave hosted verification pending if it cannot be inspected.

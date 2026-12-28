@@ -13,7 +13,7 @@ This feature changes declarative CI configuration and has no application entitie
 
 ## Workflow Relationships
 
-- The `changes` job selects the frontend and backend jobs.
+- The `changes` job uses `paths-filter` on pull requests and selects the frontend and backend jobs; pushes select both jobs without invoking the filter.
 - The frontend job invokes checkout, setup-node, and upload-artifact.
 - The backend job invokes checkout, setup-dotnet, and upload-artifact.
 - The `ci-gate` job consumes frontend/backend outcomes and coverage status.
