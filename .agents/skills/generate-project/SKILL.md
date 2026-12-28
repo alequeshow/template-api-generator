@@ -63,11 +63,13 @@ _output/{SolutionName}/
 ├── .env_template
 ├── .gitignore
 ├── docker-compose.yml
+├── global.json
 ├── tests/
 │   ├── {SolutionName}.Api.Tests/
 │   ├── {SolutionName}.Application.Tests/
 │   ├── {SolutionName}.Security.Tests/
-│   └── coverage.runsettings
+│   ├── coverage.runsettings
+│   └── testconfig.json
 └── src/
     ├── {SolutionName}.Api/
     ├── {SolutionName}.Application/
@@ -164,7 +166,7 @@ Verify that the bootstrap copied and adapted the three corresponding projects fr
 
 - Verify test project and assembly names are `{SolutionName}.Api.Tests`, `{SolutionName}.Application.Tests`, and `{SolutionName}.Security.Tests`.
 - Verify test namespaces and fully qualified types use `{SolutionName}.`, project references traverse `..\..\src\{SolutionName}.{Project}\...`, and xUnit/Moq/VSTest/TestHost/coverage dependencies remain intact.
-- Verify `tests/coverage.runsettings` includes only the generated API, Application, and Security assemblies.
+- Verify `global.json` selects Microsoft.Testing.Platform and `tests/testconfig.json` includes only the generated API, Application, and Security assemblies for coverage.
 - Verify no production secret or test-only signing configuration was copied into generated sources.
 
 #### Frontend Project (React):

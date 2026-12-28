@@ -22,7 +22,7 @@ jobs:
       - name: Classify pull request changes
         if: github.event_name == 'pull_request'
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             frontend:
@@ -76,8 +76,8 @@ jobs:
       build_status: ${{ steps.build.outcome }}
       test_status: ${{ steps.tests.outcome }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -152,7 +152,7 @@ jobs:
           fi
       - name: Upload frontend coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-coverage
           path: src/Template.Frontend/Template.Frontend.React/coverage
@@ -168,8 +168,8 @@ jobs:
       build_status: ${{ steps.build.outcome }}
       test_status: ${{ steps.tests.outcome }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Restore backend solution
@@ -182,14 +182,25 @@ jobs:
       - name: Run backend unit tests with coverage
         id: tests
         continue-on-error: true
-        run: dotnet test ApiGenerator.sln --no-build --no-restore --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory artifacts/backend-test-results -p:TestingPlatformDotnetTestSupport=false
+        run: |
+          result=0
+          for project in Template.Api.Tests Template.Application.Tests Template.Security.Tests; do
+            results="$GITHUB_WORKSPACE/artifacts/backend-test-results/$project"
+            dotnet test --project "tests/$project/$project.csproj" --no-build --no-restore -- \
+              --coverlet --results-directory "$results" || result=1
+            if ! find "$results" -name 'coverage.cobertura*.xml' -type f -print -quit | grep -q .; then
+              echo "Missing coverage report for $project" >&2
+              result=1
+            fi
+          done
+          exit "$result"
       - name: Install ReportGenerator
         if: always()
         run: dotnet tool install --global dotnet-reportgenerator-globaltool
       - name: Merge backend coverage reports
         if: always()
         continue-on-error: true
-        run: reportgenerator "-reports:artifacts/backend-test-results/**/coverage.cobertura.xml" "-targetdir:artifacts/backend-coverage" "-reporttypes:Cobertura;TextSummary"
+        run: reportgenerator "-reports:artifacts/backend-test-results/**/coverage.cobertura*.xml" "-targetdir:artifacts/backend-coverage" "-reporttypes:Cobertura;TextSummary"
       - name: Report backend coverage
         id: report
         if: always()
@@ -214,7 +225,7 @@ jobs:
           fi
       - name: Upload backend coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-coverage
           path: artifacts/backend-coverage

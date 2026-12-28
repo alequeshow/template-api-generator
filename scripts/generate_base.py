@@ -40,11 +40,12 @@ FRONTEND_ROOT_FILES = {".env.example", ".gitignore", ".prettierignore",
 FRONTEND_EXTENSIONS = {".ts", ".tsx", ".js", ".mjs", ".css", ".svg", ".ico",
                        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2",
                        ".ttf", ".otf", ".eot"}
-ROOT_FILES = (Path("ApiGenerator.sln"), Path(".dockerignore"), Path(".gitignore"),
+ROOT_FILES = (Path("ApiGenerator.sln"), Path("global.json"), Path(".dockerignore"), Path(".gitignore"),
               Path(".env_template"), Path("docker-compose.yml"),
               Path("mongo-init/01-init.js"), Path(".vscode/extensions.json"),
               Path(".vscode/launch.json"), Path(".vscode/tasks.json"),
-              Path("tests/coverage.runsettings"), Path("tests/validate-coverage.ps1"))
+              Path("tests/coverage.runsettings"), Path("tests/testconfig.json"),
+              Path("tests/validate-coverage.ps1"))
 
 
 def validate_name(name: str) -> None:
@@ -204,7 +205,7 @@ def transform(rel: Path, data: bytes, name: str) -> bytes:
     if rel in config_files:
         check_config_secrets(json.loads(text))
     if is_backend or rel in {Path("ApiGenerator.sln"), Path(".vscode/launch.json"),
-                             Path(".vscode/tasks.json"), Path("tests/coverage.runsettings"),
+                             Path(".vscode/tasks.json"), Path("tests/coverage.runsettings"), Path("tests/testconfig.json"),
                              Path("tests/validate-coverage.ps1"), Path("docker-compose.yml")}:
         text = re.sub(r"(?<![A-Za-z0-9_])Template(?=\.)", lambda _: name, text)
     if rel in {Path(".vscode/launch.json"), Path(".vscode/tasks.json")}:

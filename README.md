@@ -31,7 +31,7 @@ From the repository root, restore, build, and run all backend test suites:
 ```text
 dotnet restore ApiGenerator.sln
 dotnet build ApiGenerator.sln --no-restore
-dotnet test ApiGenerator.sln --no-build
+dotnet test --solution ApiGenerator.sln --no-build --no-restore
 ```
 
 1. Copy [.env_template](.env_template) to `.env` and provide your local-only MongoDB and JWT values. Docker Compose requires `MONGO_LOCAL_PASSWORD` and `JWT_SECRET`; never commit `.env` or its secret values.

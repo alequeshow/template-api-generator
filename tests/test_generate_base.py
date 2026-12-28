@@ -70,6 +70,10 @@ class GenerateBaseTests(unittest.TestCase):
         self.assertIn(database, (one / "mongo-init/01-init.js").read_text())
         self.assertIn(f"src/{name}.Api/Dockerfile", compose)
         self.assertIn(f"[{name}.Api]", (one / "tests/coverage.runsettings").read_text())
+        self.assertEqual("Microsoft.Testing.Platform", json.loads((one / "global.json").read_text())["test"]["runner"])
+        coverage_config = json.loads((one / "tests/testconfig.json").read_text())
+        self.assertEqual(f"[{name}.Api]*,[{name}.Application]*,[{name}.Security]*",
+                         coverage_config["platformOptions"]["Coverlet"]["include"])
         self.assertIn(f"{name}.sln", (one / ".vscode/tasks.json").read_text())
         self.assertNotIn("Template.", (one / f"src/{name}.Api/Program.cs").read_text())
         front = one / f"src/{name}.Frontend.React"

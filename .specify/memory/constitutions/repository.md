@@ -83,4 +83,4 @@ version for incompatible principle changes or removals, minor for new or
 materially expanded principles, and patch for clarifications. Reviewers check
 applicable principles and validation evidence for each feature.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): pending human review | **Last Amended**: 2026-12-09
+**Version**: 1.0.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09

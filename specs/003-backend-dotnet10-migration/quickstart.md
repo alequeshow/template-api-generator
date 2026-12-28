@@ -12,7 +12,7 @@ Confirm the SDK is installed:
 dotnet --list-sdks
 ```
 
-Expected: at least one stable `10.0.x` SDK is listed. The repository does not pin an SDK with `global.json`.
+Expected: at least one stable `10.0.x` SDK is listed. `global.json` selects the test runner but does not pin an SDK.
 
 ## Restore, build, and test
 
@@ -21,7 +21,7 @@ From the repository root:
 ```text
 dotnet restore ApiGenerator.sln
 dotnet build ApiGenerator.sln --no-restore
-dotnet test ApiGenerator.sln --no-build
+dotnet test --solution ApiGenerator.sln --no-build
 ```
 
 Expected results:
