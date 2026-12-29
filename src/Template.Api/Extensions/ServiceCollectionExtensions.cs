@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
 using Template.Api.Configuration;
+using Template.Ai.Extensions;
 using Template.Application.Extensions;
 using Template.Infrastructure.Configuration;
 
@@ -11,11 +12,15 @@ namespace Template.Api.Extensions;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection ConfigureServices(this IServiceCollection services)
+    public static IServiceCollection ConfigureServices(
+        this IServiceCollection services,
+        IConfiguration configuration)
     {
         services
-        .ConfigureOptions()
-        .AddApplicationServices();
+            .AddLogging()
+            .ConfigureOptions()
+            .AddApplicationServices()
+            .AddAiServices(configuration);
 
         return services;
     }

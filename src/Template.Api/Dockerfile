@@ -10,6 +10,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /repo
 COPY ["src/Template.Api/Template.Api.csproj", "src/Template.Api/"]
+COPY ["src/Template.Ai/Template.Ai.csproj", "src/Template.Ai/"]
 COPY ["src/Template.Application/Template.Application.csproj", "src/Template.Application/"]
 COPY ["src/Template.Contract/Template.Contract.csproj", "src/Template.Contract/"]
 COPY ["src/Template.DatabaseFactory/Template.DatabaseFactory.csproj", "src/Template.DatabaseFactory/"]
