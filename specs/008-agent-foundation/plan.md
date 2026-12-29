@@ -1,0 +1,161 @@
+# Implementation Plan: Backend Agent Foundation
+
+**Branch**: `feature/spec-008-ai-agent-foundation` | **Spec**: [spec.md](./spec.md)
+
+**Input**: Feature specification from `/specs/008-agent-foundation/spec.md`
+
+## Summary
+
+Add a provider-independent `Template.Ai` foundation and a GitHub Copilot-backed implementation behind
+`IAgent<TData, TResult>`, while keeping agent execution outside application workflows and public API contracts.
+The user approved using the Copilot SDK client required by the Microsoft Agent Framework integration, provided
+its compile-time visibility and public types remain isolated to `Template.Ai`. The provider implementation maps
+the public `AgentModel.Auto` enum value to the pinned SDK's native `"auto"` selector; named models are mapped
+only to exact IDs returned by the authenticated account catalog. External token configuration, provider routing,
+and the narrowly scoped opt-in fallback are implemented. Account-specific model access and live execution remain
+unverified.
+
+## Technical Context
+
+**Language/Version**: C# on .NET 10
+
+**Primary Dependencies**: `Microsoft.Agents.AI.GitHub.Copilot` 1.28.0 and `GitHub.Copilot.SDK` 1.0.34,
+used privately by `Template.Ai`; existing Microsoft Extensions configuration and dependency injection. Runtime
+assets must remain available to consuming applications, while SDK compile assets and types must not be exposed.
+
+**Storage**: N/A. No agent data, session persistence, or database schema.
+
+**Testing**: Existing xUnit-based test projects plus focused integration checks against a configured
+authenticated Copilot runtime. Live provider tests require local credentials and account model access.
+
+**Target Platform**: ASP.NET Core .NET 10 backend in the existing API solution, Linux or Windows development
+where a compatible Copilot runtime is available.
+
+**Project Type**: Backend class library foundation plus existing ASP.NET Core host.
+
+**Performance Goals**: No throughput target is specified. Agent runs are asynchronous and cancellation-aware.
+
+**Constraints**: Provider SDK use is confined to `Template.Ai`; no SDK types in public contracts or downstream
+compile references; no tools or privileged actions; no secrets in source or diagnostics; no model fallback and
+no provider fallback except the explicit pre-dispatch policy below; no public application endpoint, persistence,
+or frontend change.
+
+**Scale/Scope**: One provider, GitHub Copilot; a small initial enum of documented model identifiers; one
+representative reference-type agent demonstration.
+
+## Constitution Check
+
+*GATE: Implementation may proceed under the approved package-isolation boundary.*
+
+**Backend scope**: the active constitution is [backend.md](../../.specify/memory/constitutions/backend.md).
+
+| Gate | Result | Evidence |
+|---|---|---|
+| I. Layered architecture and contracts | Pass for design | `Template.Ai` owns the provider-independent contract and provider adapter; application workflows remain unchanged. |
+| II. Generator integrity | Pass with review | Template and generated solutions must opt in explicitly; no existing behavior changes. |
+| III. Authentication and security | Pass for design | External options, startup validation, cancellation, safe diagnostics, no credential logging. |
+| IV. External integration boundaries | Pass with verification | The client and provider-specific code remain inside `Template.Ai`; consuming projects use provider-independent contracts. Verify package asset filtering and startup options. |
+| V. Evidence-based verification | Pass for planning | Research cites package, NuGet, SDK, runtime, and repository evidence; live verification remains pending. |
+
+The user explicitly approved the integration's Copilot SDK dependency. The 1.28.0 NuGet package declares
+`GitHub.Copilot.SDK` 1.0.14 as a dependency for `net10.0`; pin SDK 1.0.34 inside `Template.Ai` because it
+includes the required catalog API. Earlier restore evidence showed compile assets remain in `Template.Ai` but do
+not flow to `Template.Ai.Tests`, while runtime assets do flow. Named model IDs remain account-catalog-backed;
+`Auto` is an explicit enum member mapped directly to the provider-native `"auto"` selector.
+
+## Current Baseline and Remaining Verification
+
+- `AgentOptions` is abstract and contains `Enabled`, `Provider`, and `Model`;
+  `GitHubCopilotAgentOptions` fixes the provider and binds under `Agents:GitHubCopilot`. Provider-specific
+  backends are selected through the factory; only Copilot is a real production provider, with fake providers
+  exercising routing behavior.
+- `AgentFactory` has a public dependency-injection constructor, and a test resolves it through the service
+  provider. The requested provider must be registered and enabled before fallback is considered.
+- `Agents:GitHubCopilot:AuthorizationToken` is externally configured, validated when enabled, and forwarded
+  through `CopilotClientOptions.GitHubToken`. Authentication against a live Copilot account remains unverified.
+- `Agents:Fallback:Enabled` defaults to false. Ordered alternatives use their own configured models; disabled
+  and unregistered alternatives are skipped. The implementation fails closed unless a provider failure is
+  explicitly classified as quota/credit or subscription/entitlement. No reliable Copilot SDK classifier has
+  been established, so unknown Copilot failures do not trigger fallback.
+- The Copilot adapter maps `AgentModel.Auto` directly to the native `"auto"` selector; it does not require the
+  concrete-model catalog to contain an `auto` row. Named model enums still require one exact account-catalog
+  match.
+- Existing tests cover core configuration, token forwarding to SDK client options, routing, and the reviewed
+  fallback boundary cases. Account catalog and live-run checks remain conditional and must be reported as
+  skipped unless they complete successfully.
+
+### Post-Design Constitution Re-check
+
+The design is compliant at the architectural and security boundaries, subject to package-asset and model-catalog
+verification:
+
+- **I. Layered Architecture**: Pass.
+- **II. Generator Integrity**: Pass for planning; implementation will require explicit opt-in.
+- **III. Authentication and Security**: Pass for design, with credentials external and diagnostics sanitized.
+- **IV. External Integration Boundaries**: Pass if client construction, SDK compile assets, and provider types
+  remain inside `Template.Ai` and runtime assets continue to resolve in consuming applications.
+- **V. Evidence-Based Verification**: Pass for implementation evidence; live account verification remains pending.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/008-agent-foundation/
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+└── contracts/
+    └── agent-contract.md
+```
+
+### Source Code (repository root)
+
+```text
+src/
+├── Template.Ai/
+│   ├── Template.Ai.csproj
+│   ├── Interfaces/
+│   │   └── IAgent.cs
+│   ├── Configuration/
+│   │   └── AgentOptions.cs
+│   │   └── GitHubCopilotAgentOptions.cs
+│   ├── Factories/
+│   │   ├── AgentFactory.cs
+│   │   └── AgentModelResolver.cs
+│   ├── Providers/
+│   │   └── GitHubCopilot/
+│   │       ├── GitHubCopilotAgent.cs
+│   │       ├── GitHubCopilotBackend.cs
+│   │       └── IGitHubCopilotBackend.cs
+│   └── Extensions/
+│       └── ServiceCollectionExtensions.cs
+├── Template.Model/
+│   └── Agent/
+│       ├── AgentProvider.cs
+│       └── AgentModel.cs
+└── Template.Api/
+    └── Extensions/
+        └── ServiceCollectionExtensions.cs
+
+tests/
+├── Template.Ai.Tests/
+│   ├── Configuration/
+│   ├── Diagnostics/
+│   ├── Factories/
+│   ├── Integration/
+│   ├── Interfaces/
+│   └── Security/
+└── existing test projects remain unchanged
+```
+
+**Structure Decision**: Add a self-contained `Template.Ai` backend library for the provider-independent
+contract, factory, configuration, and provider adapter. Add provider enums to `Template.Model`. Register
+agent services only when integration is enabled; do not add application handlers or API endpoints.
+
+## Complexity Tracking
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|---|---|---|
+| Copilot SDK compile visibility | The integration package requires SDK types to create the agent, but consuming projects must remain provider-independent | Private compile assets from consumers while retaining runtime assets needed by the adapter. |

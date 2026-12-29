@@ -5,22 +5,22 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<AppConfiguration>(builder.Configuration);
 
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowBlazorWasm", policy =>
+builder.Services
+    .AddCors(options =>
     {
-        policy.WithOrigins(builder.Configuration["AllowedOrigins"]?.Split(';') ?? ["https://localhost:5001"])
-              .AllowAnyMethod()
-              .AllowAnyHeader()
-              .AllowCredentials();
-    });
-});
-
-builder.Services.AddEndpointsApiExplorer()
+        options.AddPolicy("AllowFrontends", policy =>
+        {
+            policy.WithOrigins(builder.Configuration["AllowedOrigins"]?.Split(';') ?? ["https://localhost:5001"])
+                    .AllowAnyMethod()
+                    .AllowAnyHeader()
+                    .AllowCredentials();
+        });
+    })
+    .AddEndpointsApiExplorer()
     .ConfigureSwagger()
     .ConfigureAuthentication(builder.Configuration)
-    .ConfigureServices();
-    
+    .ConfigureServices(builder.Configuration);
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -35,7 +35,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseCors("AllowBlazorWasm");
+app.UseCors("AllowFrontends");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapEndpoints();

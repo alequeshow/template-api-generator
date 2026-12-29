@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Template.Ai.Factories;
 using Template.Api.Configuration;
 using Template.Api.Extensions;
 
@@ -15,11 +16,12 @@ public class ServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         services.Configure<AppConfiguration>(_ => { });
 
-        var result = services.ConfigureServices();
+        var result = services.ConfigureServices(new ConfigurationBuilder().Build());
 
         Assert.Same(services, result);
         Assert.Contains(services, x => x.ServiceType == typeof(Template.Application.Handlers.UserQueryHandler));
         Assert.Contains(services, x => x.ServiceType == typeof(Template.Model.Interfaces.IRepository<Template.Model.User, string>));
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(AgentFactory));
     }
 
     [Fact]

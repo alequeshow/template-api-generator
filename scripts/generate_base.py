@@ -18,9 +18,9 @@ import sys
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECTS = ("Api", "Application", "Contract", "DatabaseFactory", "Infrastructure",
+PROJECTS = ("Ai", "Api", "Application", "Contract", "DatabaseFactory", "Infrastructure",
             "Model", "Repository", "Security")
-TEST_PROJECTS = ("Api", "Application", "Security")
+TEST_PROJECTS = ("Ai", "Api", "Application", "Security")
 FRONTEND = Path("src/Template.Frontend/Template.Frontend.React")
 KEYWORDS = set("""abstract as base bool break byte case catch char checked class const
 continue decimal default delegate do double else enum event explicit extern false finally fixed
