@@ -47,7 +47,9 @@ class GenerateBaseTests(unittest.TestCase):
         }
         self.assertEqual(contents(one), contents(two))
         self.assertEqual(before, hashlib.sha256(source.read_bytes()).digest())
-        self.assertEqual(11, len(list(one.rglob("*.csproj"))))
+        self.assertEqual(13, len(list(one.rglob("*.csproj"))))
+        self.assertTrue((one / f"src/{name}.Ai/{name}.Ai.csproj").is_file())
+        self.assertTrue((one / f"tests/{name}.Ai.Tests/{name}.Ai.Tests.csproj").is_file())
         sln = (one / f"{name}.sln").read_text(encoding="utf-8-sig")
         for path in re.findall(r'"([^"]+\.csproj)"', sln):
             self.assertTrue((one / Path(path.replace("\\", "/"))).is_file(), path)
@@ -97,7 +99,7 @@ class GenerateBaseTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         output = self.root / "Example.App"
         self.assertFalse((output / "src/Example.App.Frontend.React").exists())
-        self.assertEqual(11, len(list(output.rglob("*.csproj"))))
+        self.assertEqual(13, len(list(output.rglob("*.csproj"))))
         self.assertIn("Status", result.stdout)
 
     def test_database_rebranding_does_not_replace_generated_names(self):

@@ -53,27 +53,30 @@ The current abstract shared type is bound through provider-specific types and is
 base type also exposes a Copilot-specific section constant; provider registration uses the concrete type's
 constant. A new provider should define its own options and section without modifying shared option fields.
 
-### Pending Copilot authentication
+### Copilot authentication
 
 | Field | Type | Validation |
 |---|---|---|
 | `AuthorizationToken` | Provider-specific secret string | Required, nonblank and not a placeholder when Copilot is enabled; external configuration only |
 
-This field and its binding do not yet exist. The future backend passes it to the pinned SDK's
-`CopilotClientOptions.GitHubToken`. Future API appsettings contain an empty value, never a usable credential.
-No secret values appear in validation messages, exceptions, or diagnostics.
+The option binds from external configuration and the backend forwards it to the pinned SDK's
+`CopilotClientOptions.GitHubToken`. API appsettings contain an empty value, never a usable credential. Runtime
+authentication remains account-dependent and has not been verified here. No secret values appear in validation
+messages, exceptions, or diagnostics.
 
-### Pending fallback configuration
+### Fallback configuration
 
 | Key | Type | Validation |
 |---|---|---|
 | `Agents:Fallback:Enabled` | `bool` | Defaults to false |
 | `Agents:Fallback:Providers` | Ordered provider names | Reject duplicates and unknown names; only enabled registered alternatives are attempted |
 
-The requested provider is attempted first and cannot appear as a repeated attempt. Each alternative uses its
-own bound model and credentials. Fallback is limited to positively identified quota/credit or entitlement
-restrictions during creation or before dispatch; fail closed if classification is ambiguous or unavailable.
-An ineligible failure from any attempted alternative stops the chain. Never retry a dispatched run.
+The implemented factory requires the requested provider to be enabled and registered and does not retry it as an
+alternative. Each eligible alternative uses its own bound model and credentials. Fallback is limited to
+positively identified quota/credit or entitlement restrictions during creation or before dispatch; ambiguous
+failures fail closed. An ineligible failure from an attempted alternative stops the chain. Never retry a
+dispatched run. Copilot SDK failures are not currently classified as eligible because a reliable signal has not
+been established.
 
 ## Factory Request
 
@@ -85,8 +88,8 @@ The factory:
 1. Rejects unknown providers and enum values; the current implementation directly uses the Copilot backend.
 2. Rejects provider/model mismatches.
 3. Rejects missing enabled configuration.
-4. Currently returns no fallback agent; future fallback is limited to the policy above.
-5. Translates `Auto` to the provider-native automatic selector and rejects it if unsupported.
+4. Applies the configured opt-in fallback policy only to eligible pre-dispatch provider failures.
+5. Translates `Auto` directly to the provider-native `"auto"` selector; it does not require a catalog row.
 6. Resolves named model enum values to exact account-catalog IDs; unavailable or ambiguous values fail without
    fallback.
 

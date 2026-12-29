@@ -10,10 +10,10 @@ Add a provider-independent `Template.Ai` foundation and a GitHub Copilot-backed 
 `IAgent<TData, TResult>`, while keeping agent execution outside application workflows and public API contracts.
 The user approved using the Copilot SDK client required by the Microsoft Agent Framework integration, provided
 its compile-time visibility and public types remain isolated to `Template.Ai`. The provider implementation maps
-the public `AgentModel.Auto` enum value to an `auto` entry in the authenticated account catalog. Named models
-are mapped only to exact IDs confirmed through that catalog. The current options hierarchy and independent
-registration are in place, but the factory is tied to Copilot. Follow-up work adds external token configuration,
-provider routing, and the narrowly scoped opt-in fallback described below.
+the public `AgentModel.Auto` enum value to the pinned SDK's native `"auto"` selector; named models are mapped
+only to exact IDs returned by the authenticated account catalog. External token configuration, provider routing,
+and the narrowly scoped opt-in fallback are implemented. Account-specific model access and live execution remain
+unverified.
 
 ## Technical Context
 
@@ -61,36 +61,28 @@ The user explicitly approved the integration's Copilot SDK dependency. The 1.28.
 `GitHub.Copilot.SDK` 1.0.14 as a dependency for `net10.0`; pin SDK 1.0.34 inside `Template.Ai` because it
 includes the required catalog API. Earlier restore evidence showed compile assets remain in `Template.Ai` but do
 not flow to `Template.Ai.Tests`, while runtime assets do flow. Named model IDs remain account-catalog-backed;
-`Auto` is an explicit enum member resolved to the provider-native `auto` catalog entry.
+`Auto` is an explicit enum member mapped directly to the provider-native `"auto"` selector.
 
-## Current Baseline and Remaining Design
+## Current Baseline and Remaining Verification
 
 - `AgentOptions` is abstract and contains `Enabled`, `Provider`, and `Model`;
-  `GitHubCopilotAgentOptions` fixes the provider and binds under `Agents:GitHubCopilot`.
-  The base type also currently exposes a Copilot-specific section constant; provider registration uses the
-  concrete type's constant. The factory directly depends on the Copilot backend, so independent registration
-  alone does not provide routing between providers.
-- The registered `AgentFactory` has only an internal constructor, while standard Microsoft dependency injection
-  activates public constructors. Registration is asserted but successful DI resolution is not covered; repair
-  and test factory activation in the follow-up work.
-- Follow-up work introduces provider-specific registered handlers selected by provider, keeping the shared
-  options structure unchanged when a new provider is added. Only Copilot is a real provider; tests use fakes.
-  The requested provider must be registered and enabled before any fallback is considered.
-- `Agents:GitHubCopilot:AuthorizationToken` is a provider-specific secret supplied externally through normal
-  .NET configuration. Enabled Copilot requires a nonblank, non-placeholder value at startup. The future backend
-  passes it as `CopilotClientOptions.GitHubToken`; runtime authentication remains a separate check. The future
-  checked-in API settings contain only a disabled section, nonsecret model selection, and an empty token.
-- `Agents:Fallback:Enabled` defaults to false. When enabled, `Agents:Fallback:Providers` is an ordered list of
-  alternative provider names; reject duplicate or unknown entries, ignore disabled/unregistered alternatives,
-  and never retry the requested provider. Each eligible alternative uses its own configured model. Only
-  positively identified quota/credit or subscription/entitlement failures before dispatch qualify. Other
-  failures, cancellation, and any post-dispatch failure do not. If the pinned SDK does not expose a reliable
-  classification, fail closed. An ineligible failure from an alternative also stops fallback. No alternate
-  provider is presently available.
-- Fallback can change which provider receives a subsequent request. Enabling it is an explicit operator choice;
-  document that data-sharing boundary. Never send input to an alternate provider after a dispatch has begun.
-- Earlier feature validation is historical. The account catalog and live run were not successfully verified;
-  rerun focused and conditional checks after the future implementation, reporting skipped live checks honestly.
+  `GitHubCopilotAgentOptions` fixes the provider and binds under `Agents:GitHubCopilot`. Provider-specific
+  backends are selected through the factory; only Copilot is a real production provider, with fake providers
+  exercising routing behavior.
+- `AgentFactory` has a public dependency-injection constructor, and a test resolves it through the service
+  provider. The requested provider must be registered and enabled before fallback is considered.
+- `Agents:GitHubCopilot:AuthorizationToken` is externally configured, validated when enabled, and forwarded
+  through `CopilotClientOptions.GitHubToken`. Authentication against a live Copilot account remains unverified.
+- `Agents:Fallback:Enabled` defaults to false. Ordered alternatives use their own configured models; disabled
+  and unregistered alternatives are skipped. The implementation fails closed unless a provider failure is
+  explicitly classified as quota/credit or subscription/entitlement. No reliable Copilot SDK classifier has
+  been established, so unknown Copilot failures do not trigger fallback.
+- The Copilot adapter maps `AgentModel.Auto` directly to the native `"auto"` selector; it does not require the
+  concrete-model catalog to contain an `auto` row. Named model enums still require one exact account-catalog
+  match.
+- Existing tests cover core configuration, token forwarding to SDK client options, routing, and the reviewed
+  fallback boundary cases. Account catalog and live-run checks remain conditional and must be reported as
+  skipped unless they complete successfully.
 
 ### Post-Design Constitution Re-check
 
@@ -102,7 +94,7 @@ verification:
 - **III. Authentication and Security**: Pass for design, with credentials external and diagnostics sanitized.
 - **IV. External Integration Boundaries**: Pass if client construction, SDK compile assets, and provider types
   remain inside `Template.Ai` and runtime assets continue to resolve in consuming applications.
-- **V. Evidence-Based Verification**: Pass for planning; live provider verification is pending.
+- **V. Evidence-Based Verification**: Pass for implementation evidence; live account verification remains pending.
 
 ## Project Structure
 

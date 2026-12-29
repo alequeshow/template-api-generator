@@ -11,6 +11,7 @@ internal sealed class GitHubCopilotBackend : IGitHubCopilotBackend, IAsyncDispos
 {
     private readonly ILogger<GitHubCopilotBackend> _logger;
     private readonly string _baseDirectory;
+    private readonly CopilotClientOptions _clientOptions;
     private readonly CopilotClient _client;
     private readonly SemaphoreSlim _startLock = new(1, 1);
     private bool _started;
@@ -25,17 +26,16 @@ internal sealed class GitHubCopilotBackend : IGitHubCopilotBackend, IAsyncDispos
         Provider = Options.Provider;
         Model = Options.Model;
         _baseDirectory = CreateBaseDirectory();
-        _client = new CopilotClient(new CopilotClientOptions
+        _clientOptions = new CopilotClientOptions
         {
             Mode = CopilotClientMode.Empty,
             BaseDirectory = _baseDirectory,
             GitHubToken = Options.AuthorizationToken
-        });
+        };
+        _client = new CopilotClient(_clientOptions);
     }
 
     private GitHubCopilotAgentOptions Options { get; }
-
-    internal string? AuthorizationToken => Options.AuthorizationToken;
 
     public AgentProvider Provider { get; }
 

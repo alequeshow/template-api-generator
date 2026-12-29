@@ -6,15 +6,11 @@ namespace Template.Ai.Tests.Factories;
 public class AgentModelResolverTests
 {
     [Fact]
-    public void Resolve_Auto_UsesProviderNativeAutoId()
+    public void Resolve_Auto_UsesProviderNativeAutoIdWithoutCatalogEntry()
     {
-        var catalog = new[]
-        {
-            new AgentModelDescriptor("auto", "Automatic"),
-            new AgentModelDescriptor("model-a", "Model A")
-        };
-
-        var result = AgentModelResolver.Resolve(AgentModel.Auto, catalog);
+        var result = AgentModelResolver.Resolve(
+            AgentModel.Auto,
+            [new AgentModelDescriptor("model-a", "Model A")]);
 
         Assert.Equal("auto", result);
     }

@@ -32,27 +32,27 @@ The generic contract and factory do not expose provider SDK types or universal c
 feature-specific caller supplies input and result conversion functions; provider SDK response types remain
 inside `Template.Ai`.
 
-`AgentOptions` contains the requested provider and model. `AgentModel.Auto` is translated by the provider adapter
-to its native automatic-selection value when supported. An unsupported `Auto` selection fails explicitly and is
-never replaced with a named model.
+`AgentOptions` contains the requested provider and model. `AgentModel.Auto` is translated by the Copilot adapter to the pinned SDK's native `"auto"` selector, without
+requiring an `auto` row in the concrete-model catalog. The runtime may still reject an account or deployment
+that does not support Auto; such a failure is not replaced with a named model.
 
 Named model enum values resolve to exact IDs from the authenticated provider catalog. Missing or ambiguous
 catalog entries fail without model fallback. The current factory uses only the Copilot backend.
 
-## Pending Provider Routing and Authentication
+## Provider Routing and Authentication
 
-Provider-specific options and registrations must allow multiple enabled providers without adding fields to
-the shared `AgentOptions`. The requested provider must be registered and enabled. A Copilot provider requires
-an externally supplied, nonblank, non-placeholder `Agents:GitHubCopilot:AuthorizationToken`; startup
-validation must not expose it, and the adapter must pass it to the SDK client. This behavior is not yet
-implemented.
+Provider-specific options and registrations allow multiple enabled providers without adding fields to the
+shared `AgentOptions`. The requested provider must be registered and enabled. Copilot requires an externally
+supplied, nonblank, non-placeholder `Agents:GitHubCopilot:AuthorizationToken`; startup validation does not
+expose it, and the adapter passes it to the SDK client. Live account authentication remains unverified.
 
 Provider fallback is opt-in. During creation or before dispatch, a positively identified quota/credit or
 subscription/entitlement restriction permits attempting other enabled, registered providers in configured
-order with their own models. A missing or invalid token, invalid selection, unavailable model, cancellation,
-or ambiguous/unclassified failure does not. Fail closed if the provider cannot reliably classify the failure.
+order with their own models. Missing or invalid configuration, invalid selection, unavailable model,
+cancellation, and ambiguous/unclassified failure do not. The implementation fails closed when the provider
+cannot reliably classify a failure; Copilot SDK failures currently have no verified eligible classification.
 No fallback is permitted after dispatch. Exhausting alternatives produces a sanitized failure, never a result.
-Only Copilot is currently implemented; exercise alternative routing with fakes.
+Only Copilot is implemented in production; alternative routing is exercised with fakes.
 
 ## Cancellation
 

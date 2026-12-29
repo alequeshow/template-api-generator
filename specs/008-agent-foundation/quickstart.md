@@ -42,7 +42,7 @@ The API configuration is disabled by default:
 }
 ```
 
-After implementation, supply `Agents:GitHubCopilot:AuthorizationToken` through .NET user secrets or
+For the API host, supply `Agents:GitHubCopilot:AuthorizationToken` through .NET user secrets or
 `Agents__GitHubCopilot__AuthorizationToken` through the deployment environment, analogous to the MongoDB
 connection-string secret. Do not put an actual token in appsettings, source, logs, or specifications. An empty
 value or a literal placeholder such as `<User Secret Set>` does not satisfy enabled-provider validation.
@@ -50,12 +50,12 @@ Set `Agents:GitHubCopilot:Enabled` to true only after setting the secret. When r
 API project's user secrets as documented in the root README; for containers, provide the environment variable
 to the API process using the deployment's secret mechanism. Existing Docker Compose does not yet forward it.
 
-The future opt-in fallback list contains provider names in preference order; Copilot is currently the only real
-provider. It is not useful until another provider is implemented and registered. Selecting fallback may send a
-subsequent request to a different provider. A quota or entitlement error must be reliably classified before
-dispatch; unknown errors fail closed and a dispatched request is never retried.
+The opt-in fallback list contains provider names in preference order; Copilot is currently the only real
+provider. Selecting fallback may send a subsequent request to a different provider. Only positively classified
+quota or entitlement failures before dispatch qualify; unknown Copilot SDK errors currently fail closed, and a
+dispatched request is never retried.
 
-Validation scenarios for the follow-up implementation:
+Validation scenarios for the implemented behavior:
 
 1. Enabled with all required settings and an authenticated runtime: one representative reference-type request
    returns through `IAgent<TData, TResult>`.
@@ -63,8 +63,8 @@ Validation scenarios for the follow-up implementation:
 3. Missing required settings while enabled: startup reports a configuration error without secret values.
 4. Unsupported or disabled requested provider, invalid credentials, unavailable model, cancellation, or
    unclassified failure: creation rejects without fallback.
-5. `AgentModel.Auto`: provider adapter selects the provider's native automatic model value; unsupported `Auto`
-   fails rather than falling back.
+5. `AgentModel.Auto`: provider adapter selects the SDK's native `"auto"` value without requiring an `auto`
+   row in the concrete-model catalog; runtime rejection does not trigger a named-model fallback.
 6. Pre-cancelled token: no provider request is dispatched.
 7. Cancellation during execution: returned result is cancellation, never success.
 8. Authentication failure, unavailable model, or provider failure: clear sanitized failure.
@@ -79,7 +79,7 @@ Validation scenarios for the follow-up implementation:
 - Confirm provider SDK types do not appear in public `Template.Ai.Interfaces` signatures.
 - Reference `Template.Ai` from a consumer project and confirm Copilot SDK types are not compile-time accessible,
   while the SDK runtime dependency remains present for agent execution.
-- Resolve each requested model label, including `auto`, to one exact account-catalog ID.
+- Resolve each named model label to one exact account-catalog ID; `Auto` uses the native `"auto"` selector.
 - The SDK requires an explicit `AvailableTools` list in `CopilotClientMode.Empty`; this implementation passes an
   empty list and an empty MCP-server map. Its unique temporary `BaseDirectory` is removed when the client is
   disposed.
@@ -99,9 +99,15 @@ Remove-Item Env:RUN_COPILOT_MODEL_CATALOG_TESTS
 The test prints only the requested model labels and returned IDs (or `not available`). The local runtime did not
 complete this catalog check during implementation, so no account-specific model ID is claimed here.
 
-The current conditional integration test uses `Auto` and typed request/result pairs, but does not yet bind or
-forward the new application token. After the follow-up tasks update it, enable it only when the required
-external token and account access are available and a model request is intended:
+Both conditional live tests read the credential from `COPILOT_GITHUB_TOKEN` and bind it into
+`Agents:GitHubCopilot:AuthorizationToken` themselves. They do not read API user secrets or
+`Agents__GitHubCopilot__AuthorizationToken` directly, so configuring only either API setting does not supply
+their token. Set `COPILOT_GITHUB_TOKEN` securely in the test process environment when account access is
+available; do not put the value in command history or committed files. The integration test uses `Auto` and
+typed request/result pairs:
+
+The test launch profile does not set credentials or enable live calls automatically. Set the applicable
+`RUN_COPILOT_MODEL_CATALOG_TESTS` or `RUN_COPILOT_INTEGRATION_TESTS` flag explicitly for the test process.
 
 ```powershell
 $env:RUN_COPILOT_INTEGRATION_TESTS = "1"

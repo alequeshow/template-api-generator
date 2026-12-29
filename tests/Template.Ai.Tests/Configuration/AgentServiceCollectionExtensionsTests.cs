@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -124,7 +125,7 @@ public class AgentServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public async Task GitHubCopilotBackend_KeepsConfiguredTokenPrivate()
+    public async Task GitHubCopilotBackend_ForwardsConfiguredTokenToClientOptions()
     {
         var options = Options.Create(new GitHubCopilotAgentOptions
         {
@@ -136,7 +137,17 @@ public class AgentServiceCollectionExtensionsTests
             NullLogger<GitHubCopilotBackend>.Instance,
             options);
 
-        Assert.Equal("external-token", backend.AuthorizationToken);
+        var clientOptions = typeof(GitHubCopilotBackend)
+            .GetField("_clientOptions", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.GetValue(backend);
+        var forwardedToken = clientOptions?
+            .GetType()
+            .GetProperty("GitHubToken")
+            ?.GetValue(clientOptions) as string;
+
+        Assert.True(
+            string.Equals("external-token", forwardedToken, StringComparison.Ordinal),
+            "The configured token was not forwarded to the Copilot client options.");
     }
 
     private static IConfiguration BuildConfiguration(

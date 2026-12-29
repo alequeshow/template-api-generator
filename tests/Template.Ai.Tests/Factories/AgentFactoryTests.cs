@@ -57,7 +57,8 @@ public class AgentFactoryTests
     public async Task CreateAsync_RejectsUnknownProviderBeforeCatalogLookup()
     {
         var backend = new FakeBackend([]);
-        var factory = CreateFactory(backend);
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto);
+        var factory = CreateRoutingFactory([backend, alternative], true, (AgentProvider)2);
         var options = InvalidOptions(AgentModel.Auto);
 
         await Assert.ThrowsAsync<AgentConfigurationException>(() => factory.CreateAsync<AgentRequest, AgentResult>(
@@ -67,6 +68,7 @@ public class AgentFactoryTests
             TestContext.Current.CancellationToken));
 
         Assert.Equal(0, backend.CatalogCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
     }
 
     [Fact]
@@ -168,6 +170,31 @@ public class AgentFactoryTests
     }
 
     [Fact]
+    public async Task CreateAsync_DoesNotRetryRequestedProviderWhenListedAsAlternative()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto);
+        var factory = CreateRoutingFactory(
+            [requested, alternative],
+            true,
+            AgentProvider.GitHubCopilot,
+            (AgentProvider)2);
+
+        var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
+            EnabledOptions(AgentModel.Auto),
+            request => request.Value,
+            value => new AgentResult(value),
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(agent);
+        Assert.Equal(1, requested.CatalogCalls);
+        Assert.Equal(1, alternative.CatalogCalls);
+    }
+
+    [Fact]
     public async Task CreateAsync_EligibleFallbackUsesAlternativeProviderAndModel()
     {
         var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
@@ -179,7 +206,7 @@ public class AgentFactoryTests
         {
             Catalog = [new AgentModelDescriptor("mai-id", "MAI Code 2")]
         };
-        var factory = CreateRoutingFactory([requested, alternative], fallbackEnabled: true);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
 
         var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
             EnabledOptions(AgentModel.Auto),
@@ -205,7 +232,7 @@ public class AgentFactoryTests
             CatalogException = new InvalidOperationException("unclassified")
         };
         var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.MaiCode2);
-        var factory = CreateRoutingFactory([requested, alternative], fallbackEnabled: true);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
 
         await Assert.ThrowsAsync<AgentConfigurationException>(() =>
             factory.CreateAsync<AgentRequest, AgentResult>(
@@ -217,19 +244,268 @@ public class AgentFactoryTests
         Assert.Equal(0, alternative.CatalogCalls);
     }
 
+    [Fact]
+    public async Task CreateAsync_EligibleFallbackTriesAlternativesInOrder()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var firstAlternative = new FakeProviderBackend((AgentProvider)2, AgentModel.MaiCode2)
+        {
+            CatalogException = new AgentProviderFailureException(
+                AgentProviderFailureKind.SubscriptionOrEntitlement)
+        };
+        var secondAlternative = new FakeProviderBackend((AgentProvider)3, AgentModel.GeminiHelium)
+        {
+            Catalog = [new AgentModelDescriptor("gemini-id", "Gemini Helium")]
+        };
+        var factory = CreateRoutingFactory(
+            [requested, firstAlternative, secondAlternative],
+            true,
+            (AgentProvider)2,
+            (AgentProvider)3);
+
+        var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
+            EnabledOptions(AgentModel.Auto),
+            request => request.Value,
+            value => new AgentResult(value),
+            TestContext.Current.CancellationToken);
+        var result = await agent.RunAsync(
+            new AgentRequest("prompt"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, requested.CatalogCalls);
+        Assert.Equal(1, firstAlternative.CatalogCalls);
+        Assert.Equal(1, secondAlternative.CatalogCalls);
+        Assert.Equal("gemini-id", secondAlternative.SelectedModelId);
+        Assert.Equal("generated result", result.Value);
+        Assert.Equal(0, firstAlternative.RunCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ExhaustedEligibleFallbackFailsWithoutRunningProvider()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var firstAlternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(
+                AgentProviderFailureKind.SubscriptionOrEntitlement)
+        };
+        var secondAlternative = new FakeProviderBackend((AgentProvider)3, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var factory = CreateRoutingFactory(
+            [requested, firstAlternative, secondAlternative],
+            true,
+            (AgentProvider)2,
+            (AgentProvider)3);
+
+        await Assert.ThrowsAsync<AgentConfigurationException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.Auto),
+                request => request.Value,
+                value => new AgentResult(value),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, requested.CatalogCalls);
+        Assert.Equal(1, firstAlternative.CatalogCalls);
+        Assert.Equal(1, secondAlternative.CatalogCalls);
+        Assert.Equal(0, requested.RunCalls + firstAlternative.RunCalls + secondAlternative.RunCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_SkipsDisabledAndUnregisteredFallbackProviders()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var disabled = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto)
+        {
+            Enabled = false
+        };
+        var available = new FakeProviderBackend((AgentProvider)4, AgentModel.Auto);
+        var factory = CreateRoutingFactory(
+            [requested, disabled, available],
+            true,
+            (AgentProvider)2,
+            (AgentProvider)3,
+            (AgentProvider)4);
+
+        var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
+            EnabledOptions(AgentModel.Auto),
+            request => request.Value,
+            value => new AgentResult(value),
+            TestContext.Current.CancellationToken);
+        var result = await agent.RunAsync(
+            new AgentRequest("prompt"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, disabled.CatalogCalls);
+        Assert.Equal(1, available.CatalogCalls);
+        Assert.Equal("generated result", result.Value);
+    }
+
+    [Fact]
+    public async Task CreateAsync_DisabledRequestedProviderDoesNotUseFallback()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            Enabled = false
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
+
+        await Assert.ThrowsAsync<AgentConfigurationException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.Auto),
+                request => request.Value,
+                value => new AgentResult(value),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, requested.CatalogCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_UnavailableRequestedModelDoesNotUseFallback()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            Catalog = [new AgentModelDescriptor("auto", "Automatic")]
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.MaiCode2);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.MaiCode2),
+                request => request.Value,
+                value => new AgentResult(value),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, requested.CatalogCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_PreCancelledRequestDoesNotQueryAnyProvider()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto);
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.Auto),
+                request => request.Value,
+                value => new AgentResult(value),
+                cancellationSource.Token));
+
+        Assert.Equal(0, requested.CatalogCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_IneligibleAlternativeFailureStopsFallback()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var ineligible = new AgentProviderFailureException(AgentProviderFailureKind.Other);
+        var firstAlternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto)
+        {
+            CatalogException = ineligible
+        };
+        var secondAlternative = new FakeProviderBackend((AgentProvider)3, AgentModel.Auto);
+        var factory = CreateRoutingFactory(
+            [requested, firstAlternative, secondAlternative],
+            true,
+            (AgentProvider)2,
+            (AgentProvider)3);
+
+        var exception = await Assert.ThrowsAsync<AgentProviderFailureException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.Auto),
+                request => request.Value,
+                value => new AgentResult(value),
+                TestContext.Current.CancellationToken));
+
+        Assert.Same(ineligible, exception);
+        Assert.Equal(1, firstAlternative.CatalogCalls);
+        Assert.Equal(0, secondAlternative.CatalogCalls);
+    }
+
+    [Fact]
+    public async Task RunAsync_ExecutionFailureDoesNotFallbackAfterDispatch()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            RunException = new InvalidOperationException("execution failure")
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
+        var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
+            EnabledOptions(AgentModel.Auto),
+            request => request.Value,
+            value => new AgentResult(value),
+            TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<AgentExecutionException>(() =>
+            agent.RunAsync(new AgentRequest("prompt"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, requested.RunCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
+        Assert.Equal(0, alternative.RunCalls);
+    }
+
+    [Fact]
+    public async Task RunAsync_CancellationDoesNotFallbackAfterDispatch()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            WaitForCancellation = true
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.Auto);
+        var factory = CreateRoutingFactory([requested, alternative], true, (AgentProvider)2);
+        var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
+            EnabledOptions(AgentModel.Auto),
+            request => request.Value,
+            value => new AgentResult(value),
+            TestContext.Current.CancellationToken);
+        var run = agent.RunAsync(new AgentRequest("prompt"), cancellationSource.Token);
+
+        await requested.RunStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        cancellationSource.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+
+        Assert.Equal(1, requested.RunCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
+        Assert.Equal(0, alternative.RunCalls);
+    }
+
     private static AgentFactory CreateFactory(FakeBackend backend) =>
         new(backend, NullLogger<AgentFactory>.Instance);
 
     private static AgentFactory CreateRoutingFactory(
         IAgentProviderBackend[] backends,
-        bool fallbackEnabled)
+        bool fallbackEnabled,
+        params AgentProvider[] providers)
     {
         var fallback = Options.Create(new FallbackAgentOptions
         {
             Enabled = fallbackEnabled,
-            Providers = fallbackEnabled
-                ? [(AgentProvider)2]
-                : []
+            Providers = fallbackEnabled ? providers : []
         });
         return new AgentFactory(backends, fallback, NullLogger<AgentFactory>.Instance);
     }
@@ -258,12 +534,16 @@ public class AgentFactoryTests
 
         public AgentModel Model => model;
 
-        public bool Enabled => true;
+        public bool Enabled { get; init; } = true;
 
         public IReadOnlyCollection<AgentModelDescriptor> Catalog { get; init; } =
             [new AgentModelDescriptor("generated-id", "MAI Code 2")];
 
         public Exception? CatalogException { get; init; }
+
+        public Exception? RunException { get; init; }
+
+        public bool WaitForCancellation { get; init; }
 
         public int CatalogCalls { get; private set; }
 
@@ -272,6 +552,9 @@ public class AgentFactoryTests
         public string? SelectedModelId { get; private set; }
 
         public string? Prompt { get; private set; }
+
+        public TaskCompletionSource RunStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<IReadOnlyCollection<AgentModelDescriptor>> ListModelsAsync(
             CancellationToken cancellationToken)
@@ -285,7 +568,7 @@ public class AgentFactoryTests
             return Task.FromResult(Catalog);
         }
 
-        public Task<string> RunAsync(
+        public async Task<string> RunAsync(
             string prompt,
             string modelId,
             CancellationToken cancellationToken)
@@ -293,7 +576,18 @@ public class AgentFactoryTests
             RunCalls++;
             Prompt = prompt;
             SelectedModelId = modelId;
-            return Task.FromResult("generated result");
+            RunStarted.TrySetResult();
+            if (RunException is not null)
+            {
+                throw RunException;
+            }
+
+            if (WaitForCancellation)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return "generated result";
         }
     }
 

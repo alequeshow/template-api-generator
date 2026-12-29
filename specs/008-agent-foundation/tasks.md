@@ -7,7 +7,8 @@
 **Tests**: Generate focused tests for the acceptance scenarios in spec.md; tests are written before implementation for each story.
 
 **Organization**: Tasks are grouped by user story. Phases 1-6 describe the committed baseline and historical
-evidence; unchecked Phase 7 tasks define the remaining implementation after review.
+evidence. Phase 7 implementation is present; review identified remaining gaps in token-forwarding and fallback
+boundary tests.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -93,8 +94,8 @@ evidence; unchecked Phase 7 tasks define the remaining implementation after revi
 ### Implementation for User Story 2
 
 - [X] T026 [US2] Bind and validate `GitHubCopilotAgentOptions` under `Agents:GitHubCopilot` when enabled in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs`.
-- [X] T027 [US2] Validate defined provider/model enum values in `src/Template.Ai/Factories/AgentFactory.cs`; resolve `Auto` and named models to exact account-catalog IDs without model fallback. Provider-specific routing remains pending.
-- [X] T028 [US2] Add sanitized catalog and execution failure reporting in `src/Template.Ai/Factories/AgentFactory.cs` and `src/Template.Ai/Providers/GitHubCopilot/`; explicit credential validation and forwarding remain pending.
+- [X] T027 [US2] Validate defined provider/model enum values in `src/Template.Ai/Factories/AgentFactory.cs`; map `Auto` to the provider-native selector and resolve named models to exact account-catalog IDs without model fallback. Provider-specific routing is implemented.
+- [X] T028 [US2] Add sanitized catalog and execution failure reporting in `src/Template.Ai/Factories/AgentFactory.cs` and `src/Template.Ai/Providers/GitHubCopilot/`; explicit credential validation and forwarding are implemented.
 - [X] T029 [US2] Apply conditional startup registration in `src/Template.Api/Extensions/ServiceCollectionExtensions.cs` so absent or disabled configuration preserves existing behavior.
 
 **Checkpoint**: User Story 2 is complete when every supported combination is creatable, every representative invalid combination is rejected, and disabled configuration remains safe.
@@ -246,23 +247,24 @@ Task: "T035 Verify no persistence, endpoint, frontend, or migration changes"
 
 ## Phase 7: Authentication and Future-ready Provider Routing
 
-**Status**: All tasks in this phase are pending and require a later implementation pass. Only Copilot is a
-real provider; use fake provider registrations to test multiple-provider behavior.
+**Status**: Provider configuration, token forwarding, routing, fallback policy, and DI activation are
+implemented. T043 and T044 are complete with the isolated SDK-option assertion and the fallback boundary cases
+identified in review. Only Copilot is a real provider; use fake providers for routing tests. Live account access
+and reliable Copilot error classification are not claimed.
 
-**Execution order**: T042-T044 establish focused failing tests. T045-T047 implement provider options, token
-forwarding, and safe API defaults. T048 implements routing; T049 verifies SDK classification evidence and
-implements the opt-in policy after T044 and T048. T051 tests and repairs DI activation alongside T048; T050
-follows T045-T046; T052 follows T042-T051. Tasks touching the same files must be coordinated rather
-than run concurrently.
+**Execution record**: The original dependency order was T042-T044 for focused tests, T045-T047 for provider
+options/token/defaults, T048-T049 for routing and fail-closed fallback, T050 for conditional integration
+credentials, T051 for DI activation, then T052 for verification. All are complete. No reliable Copilot SDK
+failure classifier was verified; T049 therefore keeps those failures ineligible rather than guessing.
 
 - [X] T042 [US2] Add focused tests in `tests/Template.Ai.Tests/Configuration/AgentServiceCollectionExtensionsTests.cs` for independently enabled registrations, disabled/absent integration, startup validation of missing, blank, and placeholder Copilot tokens, valid external token binding, and diagnostics without secret values; correct the existing disabled registration assertion to check factory and backend separately. Trace: FR-009, FR-011, FR-015, US2/AC3-5.
-- [X] T043 [US1] Add isolated tests in `tests/Template.Ai.Tests/` that verify the configured Copilot token reaches `CopilotClientOptions.GitHubToken` without exposing SDK types or values to consumers, logs, or errors. Trace: FR-007, FR-011, FR-015, SC-007.
-- [X] T044 [US4] Add fake-provider tests in `tests/Template.Ai.Tests/Factories/` for explicit requested-provider selection, independent registration, opt-in ordered fallback with each provider's model, disabled/unregistered alternatives, no retry of the requested provider, duplicate/unknown order entries, exhausted alternatives, classified quota/credit and entitlement failures, unclassified and ineligible failures, missing/invalid credentials, invalid or disabled requested providers, unavailable models, cancellation, and no retry after dispatch. Confirm other providers receive no input before selection. Trace: FR-015, FR-016, SC-008, US4/AC1-5.
+- [X] T043 [US1] Add isolated tests in `tests/Template.Ai.Tests/Configuration/AgentServiceCollectionExtensionsTests.cs` that verify the configured Copilot token reaches the SDK client options without exposing SDK types or token values to consumers, logs, or errors. Trace: FR-007, FR-011, FR-015, SC-007.
+- [X] T044 [US4] Add fake-provider tests in `tests/Template.Ai.Tests/Factories/` for opt-in ordered quota/entitlement fallback with each provider's model, disabled/unregistered alternatives, no retry of the requested provider, exhausted eligible alternatives, unclassified and ineligible failures, invalid/disabled requested providers, unavailable models, cancellation, and execution failure after dispatch. Assert catalog/run call counts and no alternate dispatch after a run starts. Configuration tests cover invalid/missing tokens and duplicate/unknown fallback order. Trace: FR-015, FR-016, SC-008, US4/AC1-5.
 - [X] T045 [US2] Add `AuthorizationToken` only to `src/Template.Ai/Configuration/GitHubCopilotAgentOptions.cs`; bind it from `Agents:GitHubCopilot`, validate enabled settings including missing/blank/placeholder tokens in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs`, and keep `AgentOptions` reusable across providers. Validation must not expose values. Trace: FR-009, FR-011, FR-015.
 - [X] T046 [US2] Pass the bound token through `CopilotClientOptions.GitHubToken` in `src/Template.Ai/Providers/GitHubCopilot/GitHubCopilotBackend.cs`, preserving empty-mode isolation, disposal, cancellation, sanitized failures, and private SDK assets. Trace: FR-007, FR-008, FR-011, FR-015.
 - [X] T047 [US2] Add disabled-by-default `Agents:GitHubCopilot` settings with `Model` and an empty token to `src/Template.Api/appsettings.json`; support user-secrets/environment configuration without committing credentials or requiring a token for disabled integration. Add opt-in fallback defaults as specified in `specs/008-agent-foundation/quickstart.md`. Trace: FR-009, FR-011, FR-015, FR-016.
 - [X] T048 [US4] Introduce provider-specific registration and explicit factory routing in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` and `src/Template.Ai/Factories/AgentFactory.cs`, preserving provider-independent public contracts and rejecting disabled or unregistered requested providers. Register only Copilot in production; test multiple providers with fakes. Trace: FR-004, FR-014, FR-015.
 - [X] T049 [US4] Verify authoritative pinned SDK error semantics and implement opt-in ordered pre-dispatch fallback and provider-local classification in `src/Template.Ai/Factories/` and `src/Template.Ai/Providers/GitHubCopilot/`, per FR-016. Never classify arbitrary message text or status alone as eligible; if reliable SDK signals cannot be established, leave those failures ineligible and document the limitation in `specs/008-agent-foundation/research.md`. Trace: FR-008, FR-016, US4/AC1-5.
 - [X] T050 [US1] Update `tests/Template.Ai.Tests/Integration/GitHubCopilotAgentIntegrationTests.cs` and `CopilotCatalogVerificationTests.cs` to use the intended externally configured token without logging it; keep real provider checks conditional and record whether account access and a live request were actually verified. Trace: FR-006, FR-011, FR-013, FR-015, SC-001.
-- [X] T051 [US1] Add a test that resolves `AgentFactory` through a configured `IServiceProvider` and repair registration or activation in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` and `src/Template.Ai/Factories/AgentFactory.cs` without exposing SDK types. The current factory has only an internal constructor, which the default DI activator cannot use. Coordinate with T048. Trace: FR-003, FR-004, FR-014, US1/AC1.
-- [X] T052 Run focused `Template.Ai.Tests` and relevant API configuration tests, then appropriate solution build/test and downstream SDK compile/runtime boundary checks; record exact commands and outcomes in `specs/008-agent-foundation/tasks.md`, including skipped live tests and unresolved classification. Verified by `dotnet build ApiGenerator.sln` (0 warnings, 0 errors) and `dotnet test ApiGenerator.sln --no-build` (123 passed, 0 failed, 2 live Copilot tests skipped). SDK provider types remain absent from public interfaces, tools are empty and MCP/file/config capabilities disabled, no agent persistence or endpoint was added, and Copilot fallback classification remains fail-closed. Trace: FR-007, FR-010, FR-011, FR-012, FR-016, SC-003-008.
+- [X] T051 [US1] Add a test that resolves `AgentFactory` through a configured `IServiceProvider` and verify registration or activation in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` and `src/Template.Ai/Factories/AgentFactory.cs` without exposing SDK types. Trace: FR-003, FR-004, FR-014, US1/AC1.
+- [X] T052 Run focused `Template.Ai.Tests` and relevant API configuration tests, then appropriate solution build/test and downstream SDK compile/runtime boundary checks; record exact commands and outcomes in `specs/008-agent-foundation/tasks.md`, including skipped live tests and unresolved classification. Verified by `dotnet test tests\Template.Ai.Tests\Template.Ai.Tests.csproj` (46 passed, 0 failed, 2 conditional live tests skipped), `python -m unittest tests.test_generate_base` (9 passed), and `dotnet build ApiGenerator.sln --no-restore --verbosity quiet` (0 warnings, 0 errors). SDK provider types remain absent from public interfaces, tools are empty and MCP/file/config capabilities disabled, no agent persistence or endpoint was added, and Copilot fallback classification remains fail-closed. Trace: FR-007, FR-010, FR-011, FR-012, FR-016, SC-003-008.

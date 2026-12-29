@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: Implemented foundation; authentication, provider routing, and fallback changes pending. Live account verification remains pending.
+**Status**: Foundation, external token forwarding, provider routing, and opt-in pre-dispatch fallback are implemented. Account-specific model/live-run verification and reliable Copilot SDK failure classification remain pending.
 
 **Input**: Create a provider-independent backend agent foundation with a working GitHub Copilot integration, using the requested project, contract, factory, provider and model representations. The required Copilot SDK client may be used inside `Template.Ai`, but must not be exposed as a compile-time dependency or public type to consuming projects.
 
@@ -122,7 +122,7 @@ As an application maintainer, I want a narrowly scoped, secure foundation with d
 
 - The calling developer has access to an authenticated GitHub Copilot runtime and a model available to that account; model availability may vary by account and deployment.
 - Named model candidates to verify against the account catalog are MAI Code 2, Claude Sonnet 5.6, Gemini Helium, and GPT-6.1 Terra. Their display names alone do not establish supported SDK model IDs.
-- `Auto` is a model-enum selection and must resolve to an `auto` entry in the authenticated account catalog.
+- `Auto` is a model-enum selection mapped directly to the pinned Copilot SDK's native `auto` selector; it does not require an `auto` row in the concrete-model catalog. Live account operation remains unverified.
 - This foundation is not intended to deliver a user-facing agent feature or universal serialization of arbitrary objects.
 - Existing application behavior remains available when the agent integration is disabled or not configured.
 - The caller controls cancellation; no new timeout or retry policy is mandated by this specification.
@@ -134,4 +134,4 @@ As an application maintainer, I want a narrowly scoped, secure foundation with d
 - Restore verification confirms SDK compile assets stay within `Template.Ai` while runtime assets flow to consumers. Public agent contracts do not expose SDK types.
 - The provider resolves named model enums to exact IDs from `CopilotClient.ListModelsAsync()` at creation time. No account-specific ID is hardcoded or claimed verified until observed in that account's catalog.
 - The Copilot SDK model catalog is account-specific. The integration MUST map only exact catalog IDs; no model fallback is permitted. If a candidate display name is not present or is ambiguous, it remains unsupported.
-- The pinned SDK documents `CopilotClientOptions.GitHubToken`; the committed backend does not yet set it. A reliable pre-dispatch quota/entitlement error signal has not yet been established and must be verified before classification is implemented.
+- The pinned SDK documents `CopilotClientOptions.GitHubToken`, and the backend forwards the externally configured token through that option. Runtime authentication and account-specific model access remain unverified. No reliable Copilot SDK signal for quota/entitlement classification has been established, so unclassified SDK failures remain ineligible for fallback.

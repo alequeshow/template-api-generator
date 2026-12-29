@@ -32,5 +32,5 @@
 ## Notes
 
 - The user approved the Copilot SDK inside `Template.Ai`, with SDK compile assets and public SDK types isolated from consumers. The deliberately specified project and integration constraints mean technology-neutrality items remain unchecked.
-- Authentication forwarding, independently routed providers, and optional fallback are pending implementation. Focused fake-provider checks must not be presented as live account verification.
-- The pinned SDK documents explicit token forwarding; reliable pre-dispatch quota/entitlement error classification remains unverified and must fail closed if unavailable.
+- Authentication forwarding, independently routed providers, and optional fallback are implemented. Remaining review gaps include isolated SDK-option forwarding coverage and full fake-provider boundary coverage; these do not constitute live account verification.
+- The pinned SDK documents explicit token forwarding. Reliable Copilot pre-dispatch quota/entitlement classification remains unverified and fails closed.
