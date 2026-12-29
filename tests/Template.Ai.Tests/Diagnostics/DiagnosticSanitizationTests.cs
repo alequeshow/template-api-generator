@@ -38,6 +38,12 @@ public class DiagnosticSanitizationTests
 
     private sealed class FailingCatalogBackend : IGitHubCopilotBackend
     {
+        public AgentProvider Provider => AgentProvider.GitHubCopilot;
+
+        public AgentModel Model => AgentModel.Auto;
+
+        public bool Enabled => true;
+
         public Task<IReadOnlyCollection<AgentModelDescriptor>> ListModelsAsync(CancellationToken cancellationToken) =>
             throw new InvalidOperationException("credential=secret; sensitive request; sensitive response");
 

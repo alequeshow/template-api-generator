@@ -39,23 +39,41 @@ unambiguous matching catalog entry for the authenticated account. The implementa
 verbatim; it does not guess IDs from labels or hardcode account-specific IDs. Unknown enum values and unresolved
 candidates are rejected without fallback. Catalog IDs are not exposed through public contracts.
 
-Copilot Fusion is an optional routing preference associated with `Auto`, not an `AgentModel` value. Represent
-the supported `Standard`, `High`, and `Max` choices with a `Template.Ai`-owned enum and translate them to the
-SDK's `CapiSessionOptions.FusionTier` inside the provider adapter.
-
 ## AgentOptions
 
-Options are bound externally and not persisted.
+The current abstract shared type is bound through provider-specific types and is not persisted.
 
 | Field | Type | Validation |
 |---|---|---|
 | `Enabled` | `bool` | Default false |
-| `Provider` | `AgentProvider` | Required and exactly `GitHubCopilot` when enabled |
+| `Provider` | `AgentProvider` | Abstract, read-only provider identity supplied by the concrete options type |
 | `Model` | `AgentModel` | Required and one of the enum values when enabled |
-| `FusionTier` | Optional `AgentFusionTier` | Accepted only for `Auto`; mapped to SDK type privately |
 
-Credentials are supplied outside the options object or through standard SDK authentication mechanisms.
-No secret fields are included in validation messages or diagnostics.
+`GitHubCopilotAgentOptions` fixes `Provider` to `GitHubCopilot` and uses `Agents:GitHubCopilot`. The current
+base type also exposes a Copilot-specific section constant; provider registration uses the concrete type's
+constant. A new provider should define its own options and section without modifying shared option fields.
+
+### Pending Copilot authentication
+
+| Field | Type | Validation |
+|---|---|---|
+| `AuthorizationToken` | Provider-specific secret string | Required, nonblank and not a placeholder when Copilot is enabled; external configuration only |
+
+This field and its binding do not yet exist. The future backend passes it to the pinned SDK's
+`CopilotClientOptions.GitHubToken`. Future API appsettings contain an empty value, never a usable credential.
+No secret values appear in validation messages, exceptions, or diagnostics.
+
+### Pending fallback configuration
+
+| Key | Type | Validation |
+|---|---|---|
+| `Agents:Fallback:Enabled` | `bool` | Defaults to false |
+| `Agents:Fallback:Providers` | Ordered provider names | Reject duplicates and unknown names; only enabled registered alternatives are attempted |
+
+The requested provider is attempted first and cannot appear as a repeated attempt. Each alternative uses its
+own bound model and credentials. Fallback is limited to positively identified quota/credit or entitlement
+restrictions during creation or before dispatch; fail closed if classification is ambiguous or unavailable.
+An ineligible failure from any attempted alternative stops the chain. Never retry a dispatched run.
 
 ## Factory Request
 
@@ -64,10 +82,10 @@ creation operation. `AgentOptions` carries the requested provider and model. `in
 `resultParser` are feature-specific conversion functions; no universal object conversion is introduced.
 The factory:
 
-1. Rejects unknown providers and enum values.
+1. Rejects unknown providers and enum values; the current implementation directly uses the Copilot backend.
 2. Rejects provider/model mismatches.
 3. Rejects missing enabled configuration.
-4. Returns no fallback agent.
+4. Currently returns no fallback agent; future fallback is limited to the policy above.
 5. Translates `Auto` to the provider-native automatic selector and rejects it if unsupported.
 6. Resolves named model enum values to exact account-catalog IDs; unavailable or ambiguous values fail without
    fallback.

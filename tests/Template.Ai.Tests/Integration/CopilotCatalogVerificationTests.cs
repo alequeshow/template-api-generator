@@ -1,6 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Template.Ai.Configuration;
 using Template.Ai.Factories;
 using Template.Ai.Providers.GitHubCopilot;
+using Template.Model.Agent;
 
 namespace Template.Ai.Tests.Integration;
 
@@ -17,7 +20,15 @@ public class CopilotCatalogVerificationTests
             Assert.Skip("Set RUN_COPILOT_MODEL_CATALOG_TESTS=1 to query the authenticated Copilot model catalog.");
         }
 
-        await using var backend = new GitHubCopilotBackend(NullLogger<GitHubCopilotBackend>.Instance);
+        var options = Options.Create(new GitHubCopilotAgentOptions
+        {
+            Enabled = true,
+            Model = AgentModel.Auto,
+            AuthorizationToken = Environment.GetEnvironmentVariable("COPILOT_GITHUB_TOKEN")
+        });
+        await using var backend = new GitHubCopilotBackend(
+            NullLogger<GitHubCopilotBackend>.Instance,
+            options);
         IReadOnlyCollection<AgentModelDescriptor> catalog;
         try
         {

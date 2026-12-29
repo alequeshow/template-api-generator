@@ -6,7 +6,8 @@
 
 **Tests**: Generate focused tests for the acceptance scenarios in spec.md; tests are written before implementation for each story.
 
-**Organization**: Tasks are grouped by user story to keep each increment independently implementable and testable.
+**Organization**: Tasks are grouped by user story. Phases 1-6 describe the committed baseline and historical
+evidence; unchecked Phase 7 tasks define the remaining implementation after review.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -41,9 +42,9 @@
 **CRITICAL**: The Copilot SDK may be used only inside `Template.Ai`; consuming projects must not receive SDK compile assets or public SDK types, but required runtime assets must remain available.
 
 - [X] T006 Record in `specs/008-agent-foundation/research.md` the user's approval to use the required Copilot SDK client inside `Template.Ai`, with downstream compile assets and public SDK types prohibited.
-- [X] T007 Record package versions, authentication/runtime prerequisites, account-catalog model resolution, native `Auto` mapping, and `FusionTier` support in `specs/008-agent-foundation/research.md`.
+- [X] T007 Record package versions, authentication/runtime prerequisites, account-catalog model resolution, and native `Auto` mapping in `specs/008-agent-foundation/research.md`.
 - [X] T008 Define `AgentProvider` and `AgentModel` enums in `src/Template.Model/Agent/AgentProvider.cs` and `src/Template.Model/Agent/AgentModel.cs`; include `Auto`, `MaiCode2`, `ClaudeSonnet56`, `GeminiHelium`, and `Gpt61Terra`, resolving each named value to an exact catalog ID at agent creation.
-- [X] T009 Define `AgentOptions` in `src/Template.Ai/Configuration/AgentOptions.cs` with `Enabled`, `Provider`, `Model`, and optional provider-neutral `AgentFusionTier`; include no credential fields or runtime path setting.
+- [X] T009 Define abstract `AgentOptions` in `src/Template.Ai/Configuration/AgentOptions.cs` with `Enabled`, read-only abstract `Provider`, and `Model`; define `GitHubCopilotAgentOptions` with a fixed provider and provider-specific section. The shared type contains no credential or runtime path field.
 - [X] T010 Define `IAgent<TData, TResult>` in `src/Template.Ai/Interfaces/IAgent.cs` with reference-type constraints on both parameters and `Task<TResult> RunAsync(TData data, CancellationToken cancellationToken)`.
 - [X] T011 Add the project reference from `src/Template.Ai/Template.Ai.csproj` to `src/Template.Model/Template.Model.csproj`.
 - [X] T012 Add `Microsoft.Agents.AI.GitHub.Copilot` 1.28.0 and `GitHub.Copilot.SDK` 1.0.34 to `src/Template.Ai/Template.Ai.csproj`; keep compile assets private to `Template.Ai` while preserving required runtime assets.
@@ -70,7 +71,7 @@
 - [X] T017 [P] [US1] Implement the provider adapter in `src/Template.Ai/Providers/GitHubCopilot/GitHubCopilotBackend.cs` and `GitHubCopilotAgent.cs` with no tools, MCP servers, shell, file, or URL capabilities.
 - [X] T018 [US1] Implement generic typed request/result adaptation in `src/Template.Ai/Providers/GitHubCopilot/GitHubCopilotAgent.cs` without exposing provider SDK types or universal conversion.
 - [X] T019 [US1] Implement asynchronous `AgentFactory.CreateAsync<TData, TResult>` in `src/Template.Ai/Factories/AgentFactory.cs` using provider-independent inputs and return types plus caller-owned input/result conversion delegates.
-- [X] T020 [US1] Register `AgentFactory` and the GitHub Copilot adapter in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` through dependency injection.
+- [X] T020 [US1] Register `AgentFactory` and the GitHub Copilot adapter in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` through dependency injection; default DI activation is verified by T051.
 - [X] T021 [US1] Integrate conditional agent service registration with `src/Template.Api/Extensions/ServiceCollectionExtensions.cs` without changing existing application workflows or public API contracts.
 - [X] T022 [US1] Propagate pre-dispatch cancellation and execution cancellation in `src/Template.Ai/Providers/GitHubCopilot/GitHubCopilotAgent.cs`, returning cancellation outcomes rather than successful results.
 
@@ -87,13 +88,13 @@
 ### Tests for User Story 2
 
 - [X] T023 [P] [US2] Add factory selection tests for supported, unsupported, unknown, and mismatched provider/model combinations, including `Auto` translation and unresolved catalog names, in `tests/Template.Ai.Tests/Factories/AgentModelResolverTests.cs` and `AgentFactoryTests.cs`.
-- [X] T024 [P] [US2] Add options validation and registration tests for missing required settings and disabled/absent integration in `tests/Template.Ai.Tests/Configuration/AgentServiceCollectionExtensionsTests.cs`.
+- [X] T024 [P] [US2] Add initial options validation and registration tests in `tests/Template.Ai.Tests/Configuration/AgentServiceCollectionExtensionsTests.cs`; strengthen the disabled/absent registration assertion and cover token settings in Phase 7.
 
 ### Implementation for User Story 2
 
-- [X] T026 [US2] Implement options binding and startup validation in `src/Template.Ai/Configuration/AgentOptions.cs` and `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs`; use the consistent `Agent:GitHubCopilot` section.
-- [X] T027 [US2] Implement exact enum and provider/model compatibility checks in `src/Template.Ai/Factories/AgentFactory.cs`, translating `Auto` to the provider-native selector and resolving other enum values to exact account-catalog IDs without fallback.
-- [X] T028 [US2] Implement safe missing-credential, authentication, unavailable-model, and provider-failure reporting in `src/Template.Ai/Providers/GitHubCopilot/GitHubCopilotAgent.cs`.
+- [X] T026 [US2] Bind and validate `GitHubCopilotAgentOptions` under `Agents:GitHubCopilot` when enabled in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs`.
+- [X] T027 [US2] Validate defined provider/model enum values in `src/Template.Ai/Factories/AgentFactory.cs`; resolve `Auto` and named models to exact account-catalog IDs without model fallback. Provider-specific routing remains pending.
+- [X] T028 [US2] Add sanitized catalog and execution failure reporting in `src/Template.Ai/Factories/AgentFactory.cs` and `src/Template.Ai/Providers/GitHubCopilot/`; explicit credential validation and forwarding remain pending.
 - [X] T029 [US2] Apply conditional startup registration in `src/Template.Api/Extensions/ServiceCollectionExtensions.cs` so absent or disabled configuration preserves existing behavior.
 
 **Checkpoint**: User Story 2 is complete when every supported combination is creatable, every representative invalid combination is rejected, and disabled configuration remains safe.
@@ -131,9 +132,9 @@
 - [X] T038 Run `dotnet build ApiGenerator.sln` and resolve build failures introduced by the agent foundation (pass: 0 warnings, 0 errors on final build).
 - [X] T039 Run `dotnet test ApiGenerator.sln --no-build` and record pass/fail outcomes, including provider tests that cannot run because credentials or account model access are unavailable (pass: 114 passed, 0 failed, 2 conditional provider tests skipped).
 - [X] T040 Run repository-wide searches for provider SDK types in `src/Template.Ai/Interfaces/`, credentials or sensitive content in agent diagnostics, and agent persistence or endpoint registrations.
-- [X] T041 Review `specs/008-agent-foundation/plan.md`, `specs/008-agent-foundation/spec.md`, and `specs/008-agent-foundation/tasks.md` together and confirm the approved SDK boundary, model candidates, `Auto` mapping, and Fusion routing decisions are consistent.
+- [X] T041 Record the original design review and SDK boundary decisions in the feature artifacts; the artifacts have since been reconciled with the committed implementation and revised requirements.
 
-**Validation evidence**: `dotnet build ApiGenerator.sln -v:minimal` passed with 0 warnings and 0 errors; `dotnet test ApiGenerator.sln --no-build -clp:ErrorsOnly` passed with 114 passed, 0 failed, and 2 conditional provider tests skipped. A downstream compile probe failed as expected with `CS0246` for `GitHub.Copilot`; restore assets show SDK/framework compile placeholders but runtime DLLs in both the test and API consumers. An explicit catalog-only attempt failed before returning entries: the configured runtime override failed protocol verification, and the package-bundled runtime failed during RPC. Therefore account-specific candidate availability and live agent execution remain unverified.
+**Historical validation evidence**: The prior implementation report recorded `dotnet build ApiGenerator.sln -v:minimal` passing with 0 warnings and 0 errors, and `dotnet test ApiGenerator.sln --no-build -clp:ErrorsOnly` passing with 114 passed, 0 failed, and 2 conditional provider tests skipped. A downstream compile probe failed as expected with `CS0246` for `GitHub.Copilot`; restore assets showed SDK/framework compile placeholders but runtime DLLs in test and API consumers. An explicit catalog-only attempt failed before returning entries: the configured runtime override failed protocol verification, and the package-bundled runtime failed during RPC. These results have not been rerun for the revised requirements; account-specific candidate availability and live execution remain unverified.
 
 ---
 
@@ -242,3 +243,26 @@ Task: "T035 Verify no persistence, endpoint, frontend, or migration changes"
 - Tests must fail before implementation when included
 - Stop at every checkpoint to validate the story independently
 - Avoid provider SDK types in public contracts, sensitive diagnostics, persistence, tools, or new endpoints
+
+## Phase 7: Authentication and Future-ready Provider Routing
+
+**Status**: All tasks in this phase are pending and require a later implementation pass. Only Copilot is a
+real provider; use fake provider registrations to test multiple-provider behavior.
+
+**Execution order**: T042-T044 establish focused failing tests. T045-T047 implement provider options, token
+forwarding, and safe API defaults. T048 implements routing; T049 verifies SDK classification evidence and
+implements the opt-in policy after T044 and T048. T051 tests and repairs DI activation alongside T048; T050
+follows T045-T046; T052 follows T042-T051. Tasks touching the same files must be coordinated rather
+than run concurrently.
+
+- [X] T042 [US2] Add focused tests in `tests/Template.Ai.Tests/Configuration/AgentServiceCollectionExtensionsTests.cs` for independently enabled registrations, disabled/absent integration, startup validation of missing, blank, and placeholder Copilot tokens, valid external token binding, and diagnostics without secret values; correct the existing disabled registration assertion to check factory and backend separately. Trace: FR-009, FR-011, FR-015, US2/AC3-5.
+- [X] T043 [US1] Add isolated tests in `tests/Template.Ai.Tests/` that verify the configured Copilot token reaches `CopilotClientOptions.GitHubToken` without exposing SDK types or values to consumers, logs, or errors. Trace: FR-007, FR-011, FR-015, SC-007.
+- [X] T044 [US4] Add fake-provider tests in `tests/Template.Ai.Tests/Factories/` for explicit requested-provider selection, independent registration, opt-in ordered fallback with each provider's model, disabled/unregistered alternatives, no retry of the requested provider, duplicate/unknown order entries, exhausted alternatives, classified quota/credit and entitlement failures, unclassified and ineligible failures, missing/invalid credentials, invalid or disabled requested providers, unavailable models, cancellation, and no retry after dispatch. Confirm other providers receive no input before selection. Trace: FR-015, FR-016, SC-008, US4/AC1-5.
+- [X] T045 [US2] Add `AuthorizationToken` only to `src/Template.Ai/Configuration/GitHubCopilotAgentOptions.cs`; bind it from `Agents:GitHubCopilot`, validate enabled settings including missing/blank/placeholder tokens in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs`, and keep `AgentOptions` reusable across providers. Validation must not expose values. Trace: FR-009, FR-011, FR-015.
+- [X] T046 [US2] Pass the bound token through `CopilotClientOptions.GitHubToken` in `src/Template.Ai/Providers/GitHubCopilot/GitHubCopilotBackend.cs`, preserving empty-mode isolation, disposal, cancellation, sanitized failures, and private SDK assets. Trace: FR-007, FR-008, FR-011, FR-015.
+- [X] T047 [US2] Add disabled-by-default `Agents:GitHubCopilot` settings with `Model` and an empty token to `src/Template.Api/appsettings.json`; support user-secrets/environment configuration without committing credentials or requiring a token for disabled integration. Add opt-in fallback defaults as specified in `specs/008-agent-foundation/quickstart.md`. Trace: FR-009, FR-011, FR-015, FR-016.
+- [X] T048 [US4] Introduce provider-specific registration and explicit factory routing in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` and `src/Template.Ai/Factories/AgentFactory.cs`, preserving provider-independent public contracts and rejecting disabled or unregistered requested providers. Register only Copilot in production; test multiple providers with fakes. Trace: FR-004, FR-014, FR-015.
+- [X] T049 [US4] Verify authoritative pinned SDK error semantics and implement opt-in ordered pre-dispatch fallback and provider-local classification in `src/Template.Ai/Factories/` and `src/Template.Ai/Providers/GitHubCopilot/`, per FR-016. Never classify arbitrary message text or status alone as eligible; if reliable SDK signals cannot be established, leave those failures ineligible and document the limitation in `specs/008-agent-foundation/research.md`. Trace: FR-008, FR-016, US4/AC1-5.
+- [X] T050 [US1] Update `tests/Template.Ai.Tests/Integration/GitHubCopilotAgentIntegrationTests.cs` and `CopilotCatalogVerificationTests.cs` to use the intended externally configured token without logging it; keep real provider checks conditional and record whether account access and a live request were actually verified. Trace: FR-006, FR-011, FR-013, FR-015, SC-001.
+- [X] T051 [US1] Add a test that resolves `AgentFactory` through a configured `IServiceProvider` and repair registration or activation in `src/Template.Ai/Extensions/ServiceCollectionExtensions.cs` and `src/Template.Ai/Factories/AgentFactory.cs` without exposing SDK types. The current factory has only an internal constructor, which the default DI activator cannot use. Coordinate with T048. Trace: FR-003, FR-004, FR-014, US1/AC1.
+- [X] T052 Run focused `Template.Ai.Tests` and relevant API configuration tests, then appropriate solution build/test and downstream SDK compile/runtime boundary checks; record exact commands and outcomes in `specs/008-agent-foundation/tasks.md`, including skipped live tests and unresolved classification. Verified by `dotnet build ApiGenerator.sln` (0 warnings, 0 errors) and `dotnet test ApiGenerator.sln --no-build` (123 passed, 0 failed, 2 live Copilot tests skipped). SDK provider types remain absent from public interfaces, tools are empty and MCP/file/config capabilities disabled, no agent persistence or endpoint was added, and Copilot fallback classification remains fail-closed. Trace: FR-007, FR-010, FR-011, FR-012, FR-016, SC-003-008.

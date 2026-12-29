@@ -90,3 +90,4 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 TestResults/
+tests/Template.Ai.Tests/Properties/launchSettings.json

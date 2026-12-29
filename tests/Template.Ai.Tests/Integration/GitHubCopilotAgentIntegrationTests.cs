@@ -23,12 +23,15 @@ public class GitHubCopilotAgentIntegrationTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [$"{AgentOptions.ProviderSectionName}:Enabled"] = "true",
-                [$"{AgentOptions.ProviderSectionName}:Provider"] = nameof(AgentProvider.GitHubCopilot),
-                [$"{AgentOptions.ProviderSectionName}:Model"] = nameof(AgentModel.Auto)
+                [$"{GitHubCopilotAgentOptions.ProviderSectionName}:Enabled"] = "true",
+                [$"{GitHubCopilotAgentOptions.ProviderSectionName}:Provider"] = nameof(AgentProvider.GitHubCopilot),
+                [$"{GitHubCopilotAgentOptions.ProviderSectionName}:Model"] = nameof(AgentModel.Auto),
+                [$"{GitHubCopilotAgentOptions.ProviderSectionName}:AuthorizationToken"] =
+                    Environment.GetEnvironmentVariable("COPILOT_GITHUB_TOKEN")
             })
             .Build();
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddAiServices(configuration);
 
         await using var provider = services.BuildServiceProvider();

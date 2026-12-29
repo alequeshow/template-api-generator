@@ -1,6 +1,9 @@
 using GitHub.Copilot;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Template.Ai.Factories;
+using Template.Ai.Configuration;
+using Template.Model.Agent;
 
 namespace Template.Ai.Providers.GitHubCopilot;
 
@@ -12,16 +15,33 @@ internal sealed class GitHubCopilotBackend : IGitHubCopilotBackend, IAsyncDispos
     private readonly SemaphoreSlim _startLock = new(1, 1);
     private bool _started;
 
-    public GitHubCopilotBackend(ILogger<GitHubCopilotBackend> logger)
+    public GitHubCopilotBackend(
+        ILogger<GitHubCopilotBackend> logger,
+        IOptions<GitHubCopilotAgentOptions> options)
     {
         _logger = logger;
+        Options = options.Value;
+        Enabled = Options.Enabled;
+        Provider = Options.Provider;
+        Model = Options.Model;
         _baseDirectory = CreateBaseDirectory();
         _client = new CopilotClient(new CopilotClientOptions
         {
             Mode = CopilotClientMode.Empty,
-            BaseDirectory = _baseDirectory
+            BaseDirectory = _baseDirectory,
+            GitHubToken = Options.AuthorizationToken
         });
     }
+
+    private GitHubCopilotAgentOptions Options { get; }
+
+    internal string? AuthorizationToken => Options.AuthorizationToken;
+
+    public AgentProvider Provider { get; }
+
+    public AgentModel Model { get; }
+
+    public bool Enabled { get; }
 
     public async Task<IReadOnlyCollection<AgentModelDescriptor>> ListModelsAsync(
         CancellationToken cancellationToken)

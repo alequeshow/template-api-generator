@@ -5,6 +5,8 @@ using Template.Ai.Configuration;
 using Template.Ai.Extensions;
 using Template.Ai.Factories;
 using Template.Ai.Providers.GitHubCopilot;
+using Microsoft.Extensions.Logging.Abstractions;
+using Template.Model.Agent;
 
 namespace Template.Ai.Tests.Configuration;
 
@@ -21,9 +23,8 @@ public class AgentServiceCollectionExtensionsTests
         var result = services.AddAiServices(configuration);
 
         Assert.Same(services, result);
-        Assert.DoesNotContain(services, descriptor =>
-            descriptor.ServiceType == typeof(AgentFactory) &&
-            descriptor.ServiceType == typeof(IGitHubCopilotBackend));
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(AgentFactory));
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IGitHubCopilotBackend));
     }
 
     [Fact]
@@ -47,19 +48,112 @@ public class AgentServiceCollectionExtensionsTests
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IGitHubCopilotBackend));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("<User Secret Set>")]
+    public void AddAiServices_WhenEnabledRejectsMissingBlankOrPlaceholderToken(string? token)
+    {
+        var services = new ServiceCollection();
+        services.AddAiServices(BuildConfiguration("true", model: "Auto", authorizationToken: token));
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<GitHubCopilotAgentOptions>>().Value);
+    }
+
+    [Fact]
+    public void AddAiServices_WhenEnabledBindsExternalToken()
+    {
+        var services = new ServiceCollection();
+        services.AddAiServices(BuildConfiguration("true", model: "Auto", authorizationToken: "external-token"));
+        using var provider = services.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptions<GitHubCopilotAgentOptions>>().Value;
+
+        Assert.Equal("external-token", options.AuthorizationToken);
+    }
+
+    [Fact]
+    public async Task AddAiServices_WhenEnabledResolvesAgentFactory()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAiServices(BuildConfiguration("true", model: "Auto", authorizationToken: "external-token"));
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.NotNull(provider.GetRequiredService<AgentFactory>());
+    }
+
+    [Theory]
+    [InlineData("GitHubCopilot", "GitHubCopilot")]
+    [InlineData("Unsupported", "")]
+    public void AddAiServices_ValidatesFallbackOrder(
+        string first,
+        string second)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["Agents:Fallback:Enabled"] = "true",
+            ["Agents:Fallback:Providers:0"] = first
+        };
+        if (!string.IsNullOrEmpty(second))
+        {
+            values["Agents:Fallback:Providers:1"] = second;
+        }
+
+        var services = new ServiceCollection();
+        services.AddAiServices(new ConfigurationBuilder()
+            .AddInMemoryCollection(values)
+            .Build());
+        using var provider = services.BuildServiceProvider();
+
+        if (string.Equals(first, "GitHubCopilot", StringComparison.Ordinal)
+            && string.IsNullOrEmpty(second))
+        {
+            Assert.Equal(AgentProvider.GitHubCopilot,
+                provider.GetRequiredService<IOptions<FallbackAgentOptions>>().Value
+                    .Providers.Single());
+        }
+        else
+        {
+            Assert.Throws<OptionsValidationException>(() =>
+                provider.GetRequiredService<IOptions<FallbackAgentOptions>>().Value);
+        }
+    }
+
+    [Fact]
+    public async Task GitHubCopilotBackend_KeepsConfiguredTokenPrivate()
+    {
+        var options = Options.Create(new GitHubCopilotAgentOptions
+        {
+            Enabled = true,
+            Model = AgentModel.Auto,
+            AuthorizationToken = "external-token"
+        });
+        await using var backend = new GitHubCopilotBackend(
+            NullLogger<GitHubCopilotBackend>.Instance,
+            options);
+
+        Assert.Equal("external-token", backend.AuthorizationToken);
+    }
+
     private static IConfiguration BuildConfiguration(
         string? enabled,
         string model = "Auto",
-        bool includeSelection = true)
+        bool includeSelection = true,
+        string? authorizationToken = "external-token")
     {
         var values = new Dictionary<string, string?>();
         if (enabled is not null)
         {
-            values[$"{AgentOptions.ProviderSectionName}:Enabled"] = enabled;
+            values[$"{GitHubCopilotAgentOptions.ProviderSectionName}:Enabled"] = enabled;
             if (includeSelection)
             {
-                values[$"{AgentOptions.ProviderSectionName}:Provider"] = "GitHubCopilot";
-                values[$"{AgentOptions.ProviderSectionName}:Model"] = model;
+                values[$"{GitHubCopilotAgentOptions.ProviderSectionName}:Provider"] = "GitHubCopilot";
+                values[$"{GitHubCopilotAgentOptions.ProviderSectionName}:Model"] = model;
+                values[$"{GitHubCopilotAgentOptions.ProviderSectionName}:AuthorizationToken"] = authorizationToken;
             }
         }        
 

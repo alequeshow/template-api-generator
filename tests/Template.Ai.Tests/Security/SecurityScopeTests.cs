@@ -43,7 +43,7 @@ public class SecurityScopeTests
         var propertyNames = typeof(AgentOptions).GetProperties().Select(property => property.Name);
 
         Assert.Equal(
-            new[] { "Enabled", "Provider", "Model", "ProviderSectionName" }.Order(),
+            new[] { "Enabled", "Provider", "Model" }.Order(),
             propertyNames.Order());
     }
 

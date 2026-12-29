@@ -1,7 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Template.Ai;
 using Template.Ai.Configuration;
 using Template.Ai.Factories;
+using Template.Ai.Providers;
 using Template.Ai.Providers.GitHubCopilot;
 using Template.Model.Agent;
 
@@ -142,8 +145,94 @@ public class AgentFactoryTests
         Assert.DoesNotContain("secret-token", exception.Message);
     }
 
+    [Fact]
+    public async Task CreateAsync_FallbackDisabledDoesNotTryAlternative()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(
+                AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)int.MaxValue, AgentModel.Auto);
+        var factory = CreateRoutingFactory([requested, alternative], fallbackEnabled: false);
+
+        await Assert.ThrowsAsync<AgentProviderFailureException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.Auto),
+                request => request.Value,
+                value => new AgentResult(value),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, requested.CatalogCalls);
+        Assert.Equal(0, alternative.CatalogCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_EligibleFallbackUsesAlternativeProviderAndModel()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new AgentProviderFailureException(
+                AgentProviderFailureKind.QuotaOrCredit)
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.MaiCode2)
+        {
+            Catalog = [new AgentModelDescriptor("mai-id", "MAI Code 2")]
+        };
+        var factory = CreateRoutingFactory([requested, alternative], fallbackEnabled: true);
+
+        var agent = await factory.CreateAsync<AgentRequest, AgentResult>(
+            EnabledOptions(AgentModel.Auto),
+            request => request.Value,
+            value => new AgentResult(value),
+            TestContext.Current.CancellationToken);
+        var result = await agent.RunAsync(
+            new AgentRequest("prompt"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, requested.CatalogCalls);
+        Assert.Equal(1, alternative.CatalogCalls);
+        Assert.Equal("mai-id", alternative.SelectedModelId);
+        Assert.Equal("prompt", alternative.Prompt);
+        Assert.Equal("generated result", result.Value);
+    }
+
+    [Fact]
+    public async Task CreateAsync_UnclassifiedFailureDoesNotFallback()
+    {
+        var requested = new FakeProviderBackend(AgentProvider.GitHubCopilot, AgentModel.Auto)
+        {
+            CatalogException = new InvalidOperationException("unclassified")
+        };
+        var alternative = new FakeProviderBackend((AgentProvider)2, AgentModel.MaiCode2);
+        var factory = CreateRoutingFactory([requested, alternative], fallbackEnabled: true);
+
+        await Assert.ThrowsAsync<AgentConfigurationException>(() =>
+            factory.CreateAsync<AgentRequest, AgentResult>(
+                EnabledOptions(AgentModel.Auto),
+                request => request.Value,
+                value => new AgentResult(value),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, alternative.CatalogCalls);
+    }
+
     private static AgentFactory CreateFactory(FakeBackend backend) =>
         new(backend, NullLogger<AgentFactory>.Instance);
+
+    private static AgentFactory CreateRoutingFactory(
+        IAgentProviderBackend[] backends,
+        bool fallbackEnabled)
+    {
+        var fallback = Options.Create(new FallbackAgentOptions
+        {
+            Enabled = fallbackEnabled,
+            Providers = fallbackEnabled
+                ? [(AgentProvider)2]
+                : []
+        });
+        return new AgentFactory(backends, fallback, NullLogger<AgentFactory>.Instance);
+    }
 
     private static AgentOptions EnabledOptions(AgentModel model) => new GitHubCopilotAgentOptions
     {
@@ -161,15 +250,68 @@ public class AgentFactoryTests
 
     private sealed record AgentResult(string Value);
 
+    private sealed class FakeProviderBackend(
+        AgentProvider provider,
+        AgentModel model) : IAgentProviderBackend
+    {
+        public AgentProvider Provider => provider;
+
+        public AgentModel Model => model;
+
+        public bool Enabled => true;
+
+        public IReadOnlyCollection<AgentModelDescriptor> Catalog { get; init; } =
+            [new AgentModelDescriptor("generated-id", "MAI Code 2")];
+
+        public Exception? CatalogException { get; init; }
+
+        public int CatalogCalls { get; private set; }
+
+        public int RunCalls { get; private set; }
+
+        public string? SelectedModelId { get; private set; }
+
+        public string? Prompt { get; private set; }
+
+        public Task<IReadOnlyCollection<AgentModelDescriptor>> ListModelsAsync(
+            CancellationToken cancellationToken)
+        {
+            CatalogCalls++;
+            if (CatalogException is not null)
+            {
+                throw CatalogException;
+            }
+
+            return Task.FromResult(Catalog);
+        }
+
+        public Task<string> RunAsync(
+            string prompt,
+            string modelId,
+            CancellationToken cancellationToken)
+        {
+            RunCalls++;
+            Prompt = prompt;
+            SelectedModelId = modelId;
+            return Task.FromResult("generated result");
+        }
+    }
+
     private sealed class InvalidAgentProviderOptions : AgentOptions
     {
-        public static new string ProviderSectionName { get; } = "Agents:InvalidAgenteProvider";
+        public static string ProviderSectionName { get; } = "Agents:InvalidAgenteProvider";
 
         public override AgentProvider Provider => (AgentProvider)int.MaxValue;
     }
 
     private sealed class FakeBackend(IReadOnlyCollection<AgentModelDescriptor> catalog) : IGitHubCopilotBackend
     {
+        public AgentProvider Provider => AgentProvider.GitHubCopilot;
+
+        public AgentModel Model => AgentModel.Auto;
+
+        public bool Enabled => true;
+
         public int CatalogCalls { get; private set; }
 
         public Exception? CatalogException { get; init; }

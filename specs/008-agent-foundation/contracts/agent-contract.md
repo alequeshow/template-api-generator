@@ -37,8 +37,22 @@ to its native automatic-selection value when supported. An unsupported `Auto` se
 never replaced with a named model.
 
 Named model enum values resolve to exact IDs from the authenticated provider catalog. Missing or ambiguous
-catalog entries fail without fallback. Copilot Fusion is an optional `AgentFusionTier` routing preference
-attached to `Auto`, not an `AgentModel`; it is mapped to SDK types only inside `Template.Ai`.
+catalog entries fail without model fallback. The current factory uses only the Copilot backend.
+
+## Pending Provider Routing and Authentication
+
+Provider-specific options and registrations must allow multiple enabled providers without adding fields to
+the shared `AgentOptions`. The requested provider must be registered and enabled. A Copilot provider requires
+an externally supplied, nonblank, non-placeholder `Agents:GitHubCopilot:AuthorizationToken`; startup
+validation must not expose it, and the adapter must pass it to the SDK client. This behavior is not yet
+implemented.
+
+Provider fallback is opt-in. During creation or before dispatch, a positively identified quota/credit or
+subscription/entitlement restriction permits attempting other enabled, registered providers in configured
+order with their own models. A missing or invalid token, invalid selection, unavailable model, cancellation,
+or ambiguous/unclassified failure does not. Fail closed if the provider cannot reliably classify the failure.
+No fallback is permitted after dispatch. Exhausting alternatives produces a sanitized failure, never a result.
+Only Copilot is currently implemented; exercise alternative routing with fakes.
 
 ## Cancellation
 

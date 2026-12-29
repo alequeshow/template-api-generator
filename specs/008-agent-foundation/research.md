@@ -12,7 +12,7 @@ that consuming projects cannot compile against SDK types and public agent contra
   `AsAIAgent`.
 - The `Microsoft.Agents.AI.GitHub.Copilot` 1.28.0 NuGet metadata declares `GitHub.Copilot.SDK` 1.0.14 as a
   dependency for `net10.0`. `Template.Ai` explicitly pins the compatible `GitHub.Copilot.SDK` 1.0.34 package
-  to use its model catalog and Fusion routing API; both packages are implementation details of `Template.Ai`.
+  to use its model catalog; both packages are implementation details of `Template.Ai`.
 - Package asset filtering must keep SDK compile assets private to `Template.Ai` while allowing runtime assets
   required to execute the adapter to flow to applications. An all-assets-private setting is not acceptable if it
   removes runtime dependencies.
@@ -51,28 +51,28 @@ that consuming projects cannot compile against SDK types and public agent contra
 
 ## Decision: Runtime and Authentication Prerequisites
 
-**Decision**: Authentication, runtime, and model availability must be checked by the runtime rather than
-assumed at startup.
+**Decision**: Validate required external configuration at startup; actual authentication, runtime, and model
+availability are checked when the client is used.
 
 - The Copilot SDK requires a GitHub Copilot subscription or approved BYOK configuration.
-- Standard usage may authenticate with stored logged-in user credentials, a GitHub token, or supported
-  environment variables.
+- The pinned SDK supports an explicit GitHub token. The future provider requires that token from external
+  application configuration rather than depending on implicit SDK authentication.
 - The .NET SDK package provides a matching native runtime; the default stdio connection starts it as a child
   process, so no separately running CLI is required.
 - `CopilotClientMode.Empty` requires a `BaseDirectory` or `SessionFs`, and every session must explicitly
   supply `AvailableTools`. The adapter supplies an empty allowed-tool set and uses a unique temporary
   `BaseDirectory`, deleting it when the DI-owned client is disposed so session state is not retained.
-- Because this temporary home does not reuse an existing `~/.copilot` login, authentication must be available
-  through supported external token/environment authentication; credentials are not copied into the temporary
-  directory or added to `AgentOptions`.
+- Because this temporary home does not reuse an existing `~/.copilot` login, the future implementation passes
+  the configured token explicitly. `GitHubCopilotAgentOptions` owns the provider-specific credential;
+  `AgentOptions` remains credential-free. The committed backend does not yet pass a token.
 - Startup validation verifies enabled integration settings without logging credentials. Authentication and the
   account model catalog are checked when the factory is asked to create an agent.
 - Account/model availability is not guaranteed and must fail clearly for the selected model.
 
 **Alternatives considered**:
 
-- Reject agent startup merely because no provider credentials are present. Rejected because FR-009 requires
-  unconfigured or disabled integration not to affect unrelated workflows.
+- Allow an enabled provider to start without its required token. Rejected; missing credentials fail validation
+  only when the provider is enabled. Disabled or absent integration does not block unrelated workflows.
 - Cache model availability. Rejected because availability can vary by account and deployment.
 
 ## Decision: Enum Selection with Account-Catalog Verification
@@ -93,29 +93,18 @@ The user-provided account model candidates are:
 | `Gpt61Terra` | GPT-6.1 Terra | Must resolve to one exact authenticated catalog ID |
 
 `CopilotClient.ListModelsAsync()` returns the conversation model catalog for the authenticated account. The
-resolved `GitHub.Copilot.SDK` 1.0.34 API includes both `ListModelsAsync()` and `CapiSessionOptions.FusionTier`;
-the provider adapter can therefore set `FusionTier.Standard`, `.High`, or `.Max` for an `auto` session without
-exposing these SDK types. Model
+resolved `GitHub.Copilot.SDK` 1.0.34 API includes `ListModelsAsync()`. Model
 availability is account- and deployment-specific. The implementation resolves the requested enum to the
 returned catalog ID at creation time and does not hardcode a candidate ID. A local catalog-only attempt did not
 complete the runtime protocol handshake (`InvalidOperationException` with the configured runtime override and
 `IOException` with the package-bundled runtime); no catalog entries were obtained. Account authentication and
 candidate availability remain unverified and must not be claimed without a successful catalog check.
 
-The SDK marks its Fusion routing enum as evaluation-only. Its use is isolated inside `Template.Ai` and the SDK
-version is pinned to 1.0.34; consumers see only the library-owned `AgentFusionTier` enum.
-
-Copilot Fusion is not a standalone model ID. It is a routing setting associated with the virtual `auto` model.
-Represent it as an optional `AgentFusionTier` value in `Template.Ai`, not as an `AgentModel`, and map it to the
-SDK's `FusionTier` inside the provider adapter. Reject Fusion configuration for any non-`Auto` model.
-
 **Alternatives considered**:
 
 - Hard-code guessed IDs from model display names. Rejected because the account catalog is authoritative and
   model IDs may differ from presentation labels.
 - Use an unconstrained model string. Rejected because the approved contract preserves typed enum selection.
-- Model Copilot Fusion as a normal `AgentModel`. Rejected because SDK documentation describes it as an Auto
-  routing tier rather than a standalone model.
 
 ## Decision: Safe Execution Design
 
@@ -143,17 +132,48 @@ Pre-dispatch cancellation is checked before provider construction or message dis
 
 ## Decision: Configuration and Dependency Injection
 
-**Decision**: Use a normal `IOptions<AgentOptions>` binding under `Agent:GitHubCopilot`, conditional on
-`Enabled`. Register the factory and provider adapter through dependency injection.
+**Current state**: Bind `IOptions<GitHubCopilotAgentOptions>` under `Agents:GitHubCopilot`, conditional on
+`Enabled`. The provider is fixed by the concrete options type; the factory directly depends on the Copilot
+backend. Neither explicit token binding nor multiple-provider routing is implemented.
 
-Required fields when enabled:
+**Pending decision**: Keep provider-specific options and independent registration, add routing without changing
+shared `AgentOptions` for each provider, and require these Copilot settings when enabled:
 
 - `Enabled = true`
-- `Provider = GitHubCopilot`
 - `Model`
-- A valid runtime/authentication prerequisite available through existing external configuration
+- `AuthorizationToken` from external .NET configuration; missing, blank, and placeholder values are invalid
 
-No credential values belong in `appsettings.json`, source, or validation messages.
+The pinned package's `lib/net10.0/GitHub.Copilot.SDK.xml` documents
+`CopilotClientOptions.GitHubToken`: an explicit token takes precedence and is passed to the runtime via an
+environment variable. `UseLoggedInUser` defaults to false when that token is supplied. Pass the configured
+token through this client option, keep the existing empty-mode and capability restrictions, and test the
+forwarding without a live token. Actual account authentication still happens at runtime.
+
+No credential values belong in `appsettings.json`, source, or validation messages. Use user secrets for local
+development or external environment configuration, analogous to `MongoConfiguration:ConnectionString`.
+API appsettings should contain only disabled-by-default nonsecret defaults and an empty token.
+
+## Decision: Opt-in Pre-dispatch Provider Fallback
+
+The requested provider must be registered and enabled. With `Agents:Fallback:Enabled` explicitly true, try
+alternatives in `Agents:Fallback:Providers` order, skipping disabled or unregistered alternatives and using each
+one's own configured model. Reject unknown or duplicate provider names and do not retry the requested provider.
+Fallback applies only to positively identified quota/credit exhaustion or subscription/entitlement restrictions
+encountered during creation or before dispatch. Invalid credentials/configuration, unsupported or unavailable
+models, cancellation, and ambiguous errors never trigger fallback. After dispatch, no retry is permitted.
+An ineligible failure from an attempted alternative stops the chain. Exhaustion returns a sanitized failure.
+Opting in acknowledges that a subsequent request may go to another provider.
+
+The local pinned SDK XML documents the token option and quota-related data types, but this review did not
+establish a reliable error signal for classifying pre-dispatch failures. Verify documented, structured SDK
+signals and their semantics before implementing a classifier; do not infer eligibility from arbitrary error
+text or HTTP status alone. If reliable classification is unavailable, fail closed. Fake providers can test
+policy behavior without claiming Copilot classification or a live second provider works.
+
+The implementation now uses provider-local typed failure classifications only. Copilot catalog and execution
+paths do not infer eligibility from exception text or HTTP status, so pre-dispatch fallback remains fail
+closed until the pinned SDK exposes and documents a reliable structured signal. Fake-provider tests cover the
+eligible quota/credit and subscription/entitlement policy branches without claiming live Copilot behavior.
 
 ## Resolved Decisions and Remaining Verification
 
@@ -161,7 +181,7 @@ No credential values belong in `appsettings.json`, source, or validation message
 |---|---|
 | Framework types and extension | Agent Framework `AIAgent`, `AsAIAgent`, provider extension package, and SDK runtime; the user approved SDK client construction inside `Template.Ai`. |
 | Runtime prerequisite | Matching native Copilot runtime; SDK can bundle or locate it; a subscription or approved auth is required. |
-| Authentication | Logged-in user, GitHub token, environment token, or BYOK; token values remain external. |
+| Authentication | Pending: required external Copilot token, passed to the documented SDK `GitHubToken` option; actual access remains runtime-verified. |
 | Model list | Account-specific; query `CopilotClient.ListModelsAsync()` and verify exact IDs for each user-provided label. `Auto` maps to the native `"auto"` selector. |
-| Copilot Fusion | `GitHub.Copilot.SDK` 1.0.34 supports `CapiSessionOptions.FusionTier` with standard/high/max settings for `auto`; expose a `Template.Ai` enum and map privately. |
+| Provider fallback | Pending: opt-in, ordered, eligible pre-dispatch limitations only; SDK classification evidence remains unresolved and must fail closed if unavailable. |
 | Package set | `Microsoft.Agents.AI.GitHub.Copilot 1.28.0` declares SDK 1.0.14 as its minimum; `Template.Ai` pins 1.0.34. Restore confirms SDK compile assets are private from `Template.Ai.Tests` while runtime assets flow. |

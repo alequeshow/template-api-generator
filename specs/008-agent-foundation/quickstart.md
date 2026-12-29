@@ -3,8 +3,9 @@
 ## Prerequisites
 
 - .NET 10 SDK compatible with the solution.
-- A GitHub Copilot subscription and authentication via supported external token/environment credentials.
-  The adapter uses an ephemeral SDK home, so it does not reuse a stored `~/.copilot` login.
+- A GitHub Copilot subscription and supported authentication. The adapter uses an ephemeral SDK home,
+  passes the externally configured token through `CopilotClientOptions.GitHubToken`, and does not reuse a
+  stored `~/.copilot` login.
 - Account access to the selected model. The factory checks the authenticated account's catalog and uses its
   returned ID; it does not accept a guessed ID.
 - The Copilot SDK is used only inside `Template.Ai`; consuming projects must not receive SDK compile assets.
@@ -23,33 +24,54 @@ Expected result:
 
 ## Configuration Validation
 
-Representative section:
+The API configuration is disabled by default:
 
 ```json
 {
-  "Agent": {
+  "Agents": {
     "GitHubCopilot": {
-      "Enabled": true,
-      "Provider": "GitHubCopilot",
+      "Enabled": false,
       "Model": "Auto",
-      "FusionTier": "High"
+      "AuthorizationToken": ""
+    },
+    "Fallback": {
+      "Enabled": false,
+      "Providers": []
     }
   }
 }
 ```
 
-Validation scenarios:
+After implementation, supply `Agents:GitHubCopilot:AuthorizationToken` through .NET user secrets or
+`Agents__GitHubCopilot__AuthorizationToken` through the deployment environment, analogous to the MongoDB
+connection-string secret. Do not put an actual token in appsettings, source, logs, or specifications. An empty
+value or a literal placeholder such as `<User Secret Set>` does not satisfy enabled-provider validation.
+Set `Agents:GitHubCopilot:Enabled` to true only after setting the secret. When running directly, configure the
+API project's user secrets as documented in the root README; for containers, provide the environment variable
+to the API process using the deployment's secret mechanism. Existing Docker Compose does not yet forward it.
+
+The future opt-in fallback list contains provider names in preference order; Copilot is currently the only real
+provider. It is not useful until another provider is implemented and registered. Selecting fallback may send a
+subsequent request to a different provider. A quota or entitlement error must be reliably classified before
+dispatch; unknown errors fail closed and a dispatched request is never retried.
+
+Validation scenarios for the follow-up implementation:
 
 1. Enabled with all required settings and an authenticated runtime: one representative reference-type request
    returns through `IAgent<TData, TResult>`.
 2. Disabled or absent: existing workflows start and run normally.
 3. Missing required settings while enabled: startup reports a configuration error without secret values.
-4. Unsupported provider/model or incompatible pair: factory creation rejects without fallback.
+4. Unsupported or disabled requested provider, invalid credentials, unavailable model, cancellation, or
+   unclassified failure: creation rejects without fallback.
 5. `AgentModel.Auto`: provider adapter selects the provider's native automatic model value; unsupported `Auto`
    fails rather than falling back.
 6. Pre-cancelled token: no provider request is dispatched.
 7. Cancellation during execution: returned result is cancellation, never success.
 8. Authentication failure, unavailable model, or provider failure: clear sanitized failure.
+9. Enabled Copilot with a missing, blank, or placeholder token: startup validation fails without exposing it.
+10. A fake provider reports a positively classified quota/entitlement restriction before dispatch: opt-in
+    fallback attempts enabled registered alternatives in configured order with their own models; exhausted
+    alternatives fail safely. With fallback disabled or after dispatch, no alternative is attempted.
 
 ## Security and Scope Checks
 
@@ -57,8 +79,7 @@ Validation scenarios:
 - Confirm provider SDK types do not appear in public `Template.Ai.Interfaces` signatures.
 - Reference `Template.Ai` from a consumer project and confirm Copilot SDK types are not compile-time accessible,
   while the SDK runtime dependency remains present for agent execution.
-- Resolve each requested model label to one exact account-catalog ID. Treat Copilot Fusion as an optional
-  `Auto` routing preference; the resolved .NET SDK 1.0.34 exposes the required Fusion tier option.
+- Resolve each requested model label, including `auto`, to one exact account-catalog ID.
 - The SDK requires an explicit `AvailableTools` list in `CopilotClientMode.Empty`; this implementation passes an
   empty list and an empty MCP-server map. Its unique temporary `BaseDirectory` is removed when the client is
   disposed.
@@ -78,8 +99,9 @@ Remove-Item Env:RUN_COPILOT_MODEL_CATALOG_TESTS
 The test prints only the requested model labels and returned IDs (or `not available`). The local runtime did not
 complete this catalog check during implementation, so no account-specific model ID is claimed here.
 
-The conditional integration test uses `Auto` and typed request/result pairs. Enable it only when the local
-Copilot runtime is authenticated and a model request is intended:
+The current conditional integration test uses `Auto` and typed request/result pairs, but does not yet bind or
+forward the new application token. After the follow-up tasks update it, enable it only when the required
+external token and account access are available and a model request is intended:
 
 ```powershell
 $env:RUN_COPILOT_INTEGRATION_TESTS = "1"

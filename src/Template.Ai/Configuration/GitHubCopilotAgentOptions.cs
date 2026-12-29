@@ -4,7 +4,9 @@ namespace Template.Ai.Configuration;
 
 public sealed class GitHubCopilotAgentOptions : AgentOptions
 {
-    public static new string ProviderSectionName { get; } = "Agents:GitHubCopilot";
+    public static string ProviderSectionName { get; } = "Agents:GitHubCopilot";
 
     public override AgentProvider Provider => AgentProvider.GitHubCopilot;
+
+    public string? AuthorizationToken { get; set; }
 }

@@ -1,6 +1,6 @@
 # Implementation Plan: Backend Agent Foundation
 
-**Branch**: `main` | **Date**: 2026-12-28 | **Spec**: [spec.md](./spec.md)
+**Branch**: `feature/spec-008-ai-agent-foundation` | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/008-agent-foundation/spec.md`
 
@@ -10,10 +10,10 @@ Add a provider-independent `Template.Ai` foundation and a GitHub Copilot-backed 
 `IAgent<TData, TResult>`, while keeping agent execution outside application workflows and public API contracts.
 The user approved using the Copilot SDK client required by the Microsoft Agent Framework integration, provided
 its compile-time visibility and public types remain isolated to `Template.Ai`. The provider implementation maps
-the public `AgentModel.Auto` enum value to the provider's native automatic-selection value. Named models are
-mapped only to exact IDs confirmed through the authenticated account catalog. Copilot Fusion is an optional
-routing preference associated with `Auto`. SDK 1.0.34 exposes this evaluation-only setting, so usage is
-isolated and package-pinned inside the adapter.
+the public `AgentModel.Auto` enum value to an `auto` entry in the authenticated account catalog. Named models
+are mapped only to exact IDs confirmed through that catalog. The current options hierarchy and independent
+registration are in place, but the factory is tied to Copilot. Follow-up work adds external token configuration,
+provider routing, and the narrowly scoped opt-in fallback described below.
 
 ## Technical Context
 
@@ -36,8 +36,9 @@ where a compatible Copilot runtime is available.
 **Performance Goals**: No throughput target is specified. Agent runs are asynchronous and cancellation-aware.
 
 **Constraints**: Provider SDK use is confined to `Template.Ai`; no SDK types in public contracts or downstream
-compile references; no tools or privileged actions; no secrets in source or diagnostics; no fallback provider
-or model; no public application endpoint; no persistence or frontend change.
+compile references; no tools or privileged actions; no secrets in source or diagnostics; no model fallback and
+no provider fallback except the explicit pre-dispatch policy below; no public application endpoint, persistence,
+or frontend change.
 
 **Scale/Scope**: One provider, GitHub Copilot; a small initial enum of documented model identifiers; one
 representative reference-type agent demonstration.
@@ -58,10 +59,38 @@ representative reference-type agent demonstration.
 
 The user explicitly approved the integration's Copilot SDK dependency. The 1.28.0 NuGet package declares
 `GitHub.Copilot.SDK` 1.0.14 as a dependency for `net10.0`; pin SDK 1.0.34 inside `Template.Ai` because it
-includes the required catalog and Fusion APIs. Restore confirms compile assets remain in `Template.Ai` but do
+includes the required catalog API. Earlier restore evidence showed compile assets remain in `Template.Ai` but do
 not flow to `Template.Ai.Tests`, while runtime assets do flow. Named model IDs remain account-catalog-backed;
-`Auto` is an explicit enum member mapped to the provider-native `auto` value. Fusion uses a separate optional
-provider-neutral routing enum mapped privately to the evaluation-only `CapiSessionOptions.FusionTier`.
+`Auto` is an explicit enum member resolved to the provider-native `auto` catalog entry.
+
+## Current Baseline and Remaining Design
+
+- `AgentOptions` is abstract and contains `Enabled`, `Provider`, and `Model`;
+  `GitHubCopilotAgentOptions` fixes the provider and binds under `Agents:GitHubCopilot`.
+  The base type also currently exposes a Copilot-specific section constant; provider registration uses the
+  concrete type's constant. The factory directly depends on the Copilot backend, so independent registration
+  alone does not provide routing between providers.
+- The registered `AgentFactory` has only an internal constructor, while standard Microsoft dependency injection
+  activates public constructors. Registration is asserted but successful DI resolution is not covered; repair
+  and test factory activation in the follow-up work.
+- Follow-up work introduces provider-specific registered handlers selected by provider, keeping the shared
+  options structure unchanged when a new provider is added. Only Copilot is a real provider; tests use fakes.
+  The requested provider must be registered and enabled before any fallback is considered.
+- `Agents:GitHubCopilot:AuthorizationToken` is a provider-specific secret supplied externally through normal
+  .NET configuration. Enabled Copilot requires a nonblank, non-placeholder value at startup. The future backend
+  passes it as `CopilotClientOptions.GitHubToken`; runtime authentication remains a separate check. The future
+  checked-in API settings contain only a disabled section, nonsecret model selection, and an empty token.
+- `Agents:Fallback:Enabled` defaults to false. When enabled, `Agents:Fallback:Providers` is an ordered list of
+  alternative provider names; reject duplicate or unknown entries, ignore disabled/unregistered alternatives,
+  and never retry the requested provider. Each eligible alternative uses its own configured model. Only
+  positively identified quota/credit or subscription/entitlement failures before dispatch qualify. Other
+  failures, cancellation, and any post-dispatch failure do not. If the pinned SDK does not expose a reliable
+  classification, fail closed. An ineligible failure from an alternative also stops fallback. No alternate
+  provider is presently available.
+- Fallback can change which provider receives a subsequent request. Enabling it is an explicit operator choice;
+  document that data-sharing boundary. Never send input to an alternate provider after a dispatch has begun.
+- Earlier feature validation is historical. The account catalog and live run were not successfully verified;
+  rerun focused and conditional checks after the future implementation, reporting skipped live checks honestly.
 
 ### Post-Design Constitution Re-check
 
@@ -99,6 +128,7 @@ src/
 │   │   └── IAgent.cs
 │   ├── Configuration/
 │   │   └── AgentOptions.cs
+│   │   └── GitHubCopilotAgentOptions.cs
 │   ├── Factories/
 │   │   ├── AgentFactory.cs
 │   │   └── AgentModelResolver.cs

@@ -1,9 +1,10 @@
 using Template.Ai.Interfaces;
+using Template.Ai.Providers;
 
 namespace Template.Ai.Providers.GitHubCopilot;
 
 internal sealed class GitHubCopilotAgent<TData, TResult>(
-    IGitHubCopilotBackend backend,
+    IAgentProviderBackend backend,
     string modelId,
     Func<TData, string> inputFormatter,
     Func<string, TResult> resultParser) : IAgent<TData, TResult>
