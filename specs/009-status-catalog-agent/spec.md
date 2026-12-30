@@ -8,6 +8,16 @@
 
 **Input**: User description: "Read-only Status catalog agent that retrieves, filters, and performs deterministic analytics reports over Status records with at most one cost-optimized AI narrative call, unified response for AI-disabled deterministic mode vs. safe error on live AI failure, centralized rebuild-free opt-in skill guidance files controlled per agent feature, future-ready access-control boundaries ordered Tenant > Role > Owner (scope only), preserving existing behavior under the Open-Closed Principle, and kept strictly as a reference-application example outside automated schema-driven project generation."
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: When matching records exceed the retrieval limit, what should the report's totals and other metrics cover? → A: All authorized matching records; cap only returned records and AI samples.
+- Q: If the selected AI provider fails, may the agent try another provider for the same analysis request? → A: Do not make a second model request; return a safe service-unavailable error if the first request fails.
+- Q: How should the report group records into time buckets? → A: Daily UTC buckets, omitting days without matching records.
+- Q: When the matching records exceed a return or AI sample limit, which records should be selected? → A: Newest first, with identifier as a tie-breaker.
+- Q: Which status fields should the keyword filter search? → A: Search values and descriptions using case-insensitive substring matching, ignoring leading and trailing whitespace in the keyword.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Retrieve, Filter, and Analyze Status Records Deterministically (Priority: P1)
@@ -25,6 +35,8 @@ An authenticated user requests a read-only analysis of the status catalog—opti
 3. **Given** an authenticated user requests analysis while specifying that no narrative is needed, **When** AI is enabled, **Then** the system skips AI processing completely (zero AI requests) and returns the deterministic-only report.
 4. **Given** an authenticated user requests analysis over an empty matching set, **When** the request completes, **Then** the system returns zero counts, no duplicate entries, empty record results, and no invented values.
 5. **Given** an unauthenticated caller, **When** the caller requests status catalog analysis, **Then** access is denied without exposing any catalog records or metrics.
+6. **Given** status values and descriptions containing mixed-case text across multiple UTC dates, **When** the user supplies a keyword with surrounding whitespace, **Then** matching uses the trimmed keyword against both fields without case sensitivity and the daily UTC buckets include only dates with matches.
+7. **Given** matching records exceed the return limit and some have identical timestamps, **When** records are requested, **Then** the returned records are the newest first with timestamp ties ordered by ascending identifier, record truncation is indicated, and metrics still cover every authorized match.
 
 ---
 
@@ -39,9 +51,9 @@ When AI narrative generation is enabled and requested, an authenticated user rec
 **Acceptance Scenarios**:
 
 1. **Given** an authenticated user, AI enabled, and matching status records, **When** the user submits an analysis request with narrative enabled and an optional question, **Then** the system returns the unified report marked as AI-enriched containing exact metrics, requested records, and a plain-language narrative grounded strictly in the provided data using at most one AI request.
-2. **Given** a large catalog exceeding configured prompt record limits, **When** the user requests an AI-enriched analysis, **Then** metrics are still computed over the accessible filtered set up to the configured retrieval cap, only the bounded sample is passed for summarization, and the report indicates truncation when applicable.
+2. **Given** a large catalog exceeding configured response or prompt record limits, **When** the user requests an AI-enriched analysis, **Then** metrics cover all accessible matching records, the bounded sample contains the newest records with timestamp ties ordered by ascending identifier, and the report indicates when requested records or the AI sample were truncated.
 3. **Given** an authenticated user submits a request containing instructions inside a status value, status description, or question attempting to alter records or override agent rules, **When** the system processes the request, **Then** no data is modified and stored catalog text and user questions remain isolated from agent guidance instructions.
-4. **Given** AI is enabled, **When** the live AI provider fails, times out, or cannot complete configuration after any built-in provider fallback is exhausted, **Then** the system returns an explicit service-unavailable error with a safe, non-sensitive message and does not silently disguise the failure as a deterministic-only success.
+4. **Given** AI is enabled, **When** the live AI provider fails or times out, or provider configuration cannot be completed, **Then** the system returns an explicit service-unavailable error with a safe, non-sensitive message and does not make a second model request or disguise the failure as a deterministic-only success.
 
 ---
 
@@ -95,13 +107,13 @@ Platform maintainers rely on the status catalog agent leaving existing status op
 
 - **FR-001**: The system MUST provide a read-only status catalog analysis capability that never creates, updates, or deletes status records or any other stored data.
 - **FR-002**: The system MUST require an authenticated caller to access status catalog analysis and deny unauthenticated requests without disclosing catalog data or metrics.
-- **FR-003**: The system MUST support structured filtering of status records—including optional keyword matching, filtering for missing descriptions, and optional start/end timestamp bounds—and reject invalid filter inputs before executing catalog reads or AI requests.
-- **FR-004**: The system MUST enforce a configured upper bound on the number of status records retrieved per analysis request and indicate in the report when results are truncated.
-- **FR-005**: The system MUST compute exact catalog metrics deterministically—including total matching records, records with descriptions, records missing descriptions, earliest and latest timestamps (when records exist), time-bucket counts, and duplicate status value groups—without relying on AI for arithmetic.
+- **FR-003**: The system MUST support structured filtering of status records—including optional keyword matching, filtering for missing descriptions, and optional start/end timestamp bounds—and reject invalid filter inputs before executing catalog reads or AI requests. Keyword matching MUST trim leading and trailing whitespace from the keyword and search status values and descriptions using case-insensitive substring matching.
+- **FR-004**: The system MUST enforce configured upper bounds on records returned in the report and records supplied to AI. When either limit is exceeded, the system MUST select the newest matching records first, breaking timestamp ties by identifier in ascending order, and indicate in the report whether requested records or the AI sample were truncated. These limits MUST NOT reduce the set used to compute metrics.
+- **FR-005**: The system MUST compute exact catalog metrics deterministically over all authorized matching records—including total matching records, records with descriptions, records missing descriptions, earliest and latest timestamps (when records exist), daily UTC time-bucket counts, and duplicate status value groups—without relying on AI for arithmetic. Time buckets MUST omit days with no matching records.
 - **FR-006**: The system MUST return a single unified report structure for both AI-disabled and AI-enabled outcomes, containing an explicit execution mode indicator (`DeterministicOnly` or `AiEnriched`), the applied filter criteria, exact computed metrics, optional matching records, optional narrative text, and an optional safe notice.
 - **FR-007**: When AI narrative generation is disabled or explicitly skipped by the caller, the system MUST return a successful deterministic-only report with zero AI requests, no narrative text, and a clear, non-sensitive notice.
 - **FR-008**: When AI narrative generation is enabled and requested, the system MUST invoke the AI provider **at most once** per user request, MUST NOT enable autonomous multi-step tool calling, and MUST ground the prompt solely in the authorized pre-computed metrics, bounded record subset, approved guidance, and optional user question.
-- **FR-009**: When AI narrative generation is enabled and requested but fails (due to configuration failure, provider outage, or exhaustion of configured fallback providers), the system MUST return an explicit service-unavailable error with a sanitized, non-sensitive message and MUST NOT silently return a deterministic-only report.
+- **FR-009**: When AI narrative generation is enabled and requested but fails due to configuration failure, provider outage, or timeout, the system MUST return an explicit service-unavailable error with a sanitized, non-sensitive message and MUST NOT silently return a deterministic-only report or make a second model request.
 - **FR-010**: The system MUST propagate caller cancellation without masking cancellation as a deterministic-only result or a provider outage.
 - **FR-011**: The system MUST enforce prompt-safety boundaries by treating stored status values, descriptions, and user questions as untrusted data separated from system and guidance instructions.
 - **FR-012**: The system MUST prevent sensitive internal details—including provider secrets, raw exception messages, stack traces, and internal file paths—from appearing in responses, notices, or diagnostic logs.
@@ -115,8 +127,8 @@ Platform maintainers rely on the status catalog agent leaving existing status op
 
 - **Status Record**: An existing catalog entry representing a status item, characterized by an identifier, status value, optional description, and timestamp.
 - **Status Filter Criteria**: Whitelisted, validated read-only filtering parameters supplied by the caller (optional keyword, missing-description flag, optional start/end timestamp bounds).
-- **Status Analytics Summary**: Deterministic, exact metrics computed over the authorized filtered status set (total count, described vs. missing-description counts, earliest/latest timestamps, time-bucket distribution, and duplicate value groups).
-- **Status Catalog Report**: Unified result returned to the caller containing execution mode (`DeterministicOnly` or `AiEnriched`), applied filters, exact metrics, optional filtered records, optional AI narrative, truncation status, and optional safe notice.
+- **Status Analytics Summary**: Deterministic, exact metrics computed over all authorized filtered status records (total count, described vs. missing-description counts, earliest/latest timestamps, daily UTC time-bucket distribution, and duplicate value groups).
+- **Status Catalog Report**: Unified result returned to the caller containing execution mode (`DeterministicOnly` or `AiEnriched`), applied filters, exact metrics, optional filtered records, optional AI narrative, separate truncation indicators for requested records and the AI sample, and optional safe notice.
 - **Request User Context**: Caller identity envelope carrying authentication state and reserving future extensibility for tenant identifier, roles, and user identifier.
 - **Guidance File ("Skill")**: Centrally stored, feature-scoped instructional document used only when explicitly opted into by an agent feature within configured scope, allowlist, and size boundaries.
 
@@ -125,7 +137,7 @@ Platform maintainers rely on the status catalog agent leaving existing status op
 ### Measurable Outcomes
 
 - **SC-001**: 100% of analysis requests execute zero data mutations against the status catalog or other stored records.
-- **SC-002**: 100% of reported metric values (totals, missing descriptions, timestamp bounds, buckets, duplicates) match direct deterministic calculation over the exact same authorized filtered status set.
+- **SC-002**: 100% of reported metric values (totals, missing descriptions, timestamp bounds, buckets, duplicates) match direct deterministic calculation over all authorized matching records, regardless of record return or AI sample limits.
 - **SC-003**: 100% of AI-enriched requests make **at most 1** AI model request; 100% of AI-disabled or narrative-skipped requests make **0** AI model requests.
 - **SC-004**: 100% of unauthenticated analysis requests are denied with zero disclosure of catalog records or metrics.
 - **SC-005**: 100% of AI-disabled and AI-enabled success outcomes conform to the single unified report structure, while 100% of live AI provider failures (when AI is enabled) return an explicit sanitized error containing zero secrets or raw provider diagnostics.
@@ -139,7 +151,7 @@ Platform maintainers rely on the status catalog agent leaving existing status op
 - Duplicate status values are detected case-insensitively with leading/trailing whitespace trimmed; descriptions that are empty or whitespace-only count as missing.
 - Free-text questions are optional and never translated into dynamic database queries or a separate AI call; all structured filtering is explicitly supplied by the caller.
 - Default behavior for guidance discovery is **off** until explicitly enabled for a specific agent feature via external configuration.
-- Time comparisons and timestamp bucketing use UTC consistently.
+- Time comparisons and daily timestamp bucketing use UTC consistently.
 - Frontend user interface changes are out of scope for this backend specification; any UI work belongs in a separate frontend specification.
 - Automated schema-driven project generation explicitly excludes this feature; it serves as a documented reference example demonstrating how domain-specific read-only agents integrate with the existing foundation.
-- Provider fallback behavior when multiple AI providers are configured remains governed by the existing agent foundation; this feature does not alter provider selection or fallback rules.
+- Provider selection remains governed by the existing agent foundation where compatible with the one-model-request limit; a failed model request MUST NOT trigger another model request.
